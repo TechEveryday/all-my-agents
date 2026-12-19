@@ -624,3 +624,41 @@ button.chip, a.chip { cursor: pointer; }
 .epic-tickets .mono { font-family: var(--mono); }
 .epic-tickets .lane-chip { margin-left: 0; }
 .linkish { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+
+/* ---- Damian (delivery lead) ----------------------------------------------- */
+.peter-avatar.damian { background: linear-gradient(135deg, var(--green), var(--blue)); }
+.plan-review { display: flex; flex-direction: column; gap: 12px; }
+.plan-title { font-size: 15px; font-weight: 650; width: 100%; margin: 2px 0 6px; }
+.plan-summary { width: 100%; font-size: 13px; resize: vertical; }
+.plan-tickets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.plan-ticket { border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px; background: var(--card-2); }
+.plan-ticket-row { display: grid; grid-template-columns: 22px 104px 110px 1fr auto auto; grid-template-areas: 'num title title title title title' '. lane deps . details trash'; gap: 6px; align-items: center; }
+.plan-ticket-row .plan-num { grid-area: num; }
+.plan-ticket-row .plan-ticket-title { grid-area: title; font-weight: 550; }
+.plan-ticket-row select { grid-area: lane; }
+.plan-ticket-row .plan-deps { grid-area: deps; }
+.plan-ticket-row .plan-details { grid-area: details; }
+.plan-ticket-row .plan-remove { grid-area: trash; }
+.plan-num { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--accent-soft); color: var(--accent-text); }
+.plan-ticket-row input, .plan-ticket-row select { width: 100%; min-width: 0; }
+.plan-desc { width: 100%; margin-top: 6px; font-family: var(--mono); font-size: 12px; }
+.plan-bar { display: flex; gap: 8px; align-items: center; }
+.delivery { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.delivery-head { display: flex; align-items: center; gap: 10px; }
+.delivery-settings summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.delivery-settings[open] { display: flex; flex-direction: column; gap: 10px; }
+.delivery-settings[open] summary { margin-bottom: 4px; }
+.toggle-row { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.status-card p { margin: 6px 0 2px; }
+.small-md { font-size: 12.5px; }
+.small-md p { margin: 4px 0; }
+.status-actions { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
+.entry-escalation { background: var(--amber-soft); color: var(--text); border-radius: 10px; padding: 8px 12px; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+.entry-escalation strong { color: var(--amber); white-space: nowrap; }
+.entry-escalation time { margin-left: auto; }
+.closeout { border: 1px solid var(--border); border-left: 4px solid var(--amber); border-radius: 10px; padding: 10px 14px; font-size: 13px; }
+.closeout-done { border-left-color: var(--green); }
+.closeout p { margin: 6px 0; }
+.closeout-reqs td { font-size: 12.5px; vertical-align: top; padding: 6px 8px; }
+.ticket-dropped .ticket-title { text-decoration: line-through; color: var(--muted); }
+.epic-tickets .epic-chip { margin-left: 6px; }

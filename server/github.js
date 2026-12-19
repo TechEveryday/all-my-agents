@@ -175,3 +175,11 @@ export async function createIssue(repo, { title, body, labels = [] }) {
 export async function updateIssueBody(repo, number, body) {
   return gh(`/repos/${repo}/issues/${number}`, { method: 'PATCH', body: { body } });
 }
+
+export async function addComment(repo, number, body) {
+  return gh(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: { body } });
+}
+
+export async function closeIssue(repo, number, reason = 'not_planned') {
+  return gh(`/repos/${repo}/issues/${number}`, { method: 'PATCH', body: { state: 'closed', state_reason: reason } });
+}

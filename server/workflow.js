@@ -36,6 +36,7 @@ function context(s) {
     `You are working in a git worktree at ${s.worktreePath} on branch \`${s.branch}\` (base branch: \`${s.base}\`).`,
     s.ghRepo ? `GitHub repository: ${s.ghRepo}` : null,
     s.pr ? `Pull request: ${s.pr.url}` : null,
+    s.guidance ? `Guidance from Damian, the delivery lead, after this ticket got stuck: ${s.guidance}` : null,
     `Keep notes and scratch files in ./${WORK_DIR}/ (it is git-ignored).`,
     s.worktreePath && fs.existsSync(path.join(s.worktreePath, WORK_DIR, 'TICKET.md'))
       ? `The full ticket (description and comments) is in ./${WORK_DIR}/TICKET.md: read it there rather than fetching it from ${{ jira: 'Jira', github: 'GitHub' }[s.ticket.type] || 'Jira or GitHub'}.`

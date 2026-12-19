@@ -1,12 +1,12 @@
 // Ideas → shipped code:
 //   1. Chat with Peter, the product manager, about an idea; he vets it (build / refine / drop).
 //   2. Peter writes the epic's product requirements.
-//   3. The tech lead writes a technical spec from the requirements and the codebase; you approve it.
-//   4. On approval the delivery lead plans the tickets, and code creates the epic and tickets
+//   3. Tristan, the tech lead, writes a technical spec from the requirements and the codebase; you approve it.
+//   4. On approval Damian, the delivery lead, plans the tickets, and code creates the epic and tickets
 //      (GitHub issues, Jira, or local tasks).
 //   5. The engineering team (normal streams, each in its own worktree) works the tickets,
 //      respecting their dependencies.
-// The three advisors run on this machine, read-only, because their replies come back into the
+// Peter, Tristan and Damian run on this machine, read-only, because their replies come back into the
 // dashboard. Engineering streams run wherever Settings › Run agents in says (cloud by default).
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -19,16 +19,20 @@ import { isActive, stopStream, FINISHED } from './workflow.js';
 import { claim, addOther } from './todos.js';
 import * as github from './github.js';
 import * as jira from './jira.js';
+import { watch, closeOut, deliverySettingsPatch, resetDeliveryAfterRestart, DELIVERY_DEFAULTS } from './delivery.js';
 
-export const PETER = 'Peter';
-const STAGES = ['chatting', 'requirements', 'spec', 'approved', 'planning', 'building', 'done', 'dropped'];
+export const PETER = 'Peter';     // product manager
+export const TRISTAN = 'Tristan'; // tech lead
+export const DAMIAN = 'Damian';   // delivery lead
+const STAGES = ['chatting', 'requirements', 'spec', 'planning', 'plan-review', 'building', 'closing', 'done', 'dropped'];
+export const LANE_IDS = Object.keys(LANES);
 
 const ideaStream = (id) => `idea-${id}`;
 const now = () => new Date().toISOString();
 const ideas = () => (state.ideas ||= []);
 export const getIdea = (id) => ideas().find((i) => i.id === id);
 
-function update(id, patch) {
+export function update(id, patch) {
   const idea = getIdea(id);
   if (!idea) return null;
   Object.assign(idea, patch, { updatedAt: now() });
@@ -37,7 +41,7 @@ function update(id, patch) {
   return idea;
 }
 
-const log = (id, entry) => appendActivity(ideaStream(id), entry);
+export const log = (id, entry) => appendActivity(ideaStream(id), entry);
 
 export function publicIdea(i) {
   return { ...i, busy: isActive(ideaStream(i.id)), running: i.running || null };
@@ -73,12 +77,12 @@ const VET = `Vet this idea now as a product decision: user value, fit with the p
 const REQUIREMENTS = [
   'Write the product requirements for this epic now, as a markdown document and nothing else (no preamble, no closing remarks).',
   'Use these sections: `# <Epic title>`, `## Problem`, `## Goals`, `## Non-goals`, `## Users and use cases`, `## Requirements` (numbered, each one testable), `## User experience`, `## Success metrics`, `## Risks and open questions`.',
-  'Write it for engineers and a tech lead who were not part of this conversation.',
+  `Write it for ${TRISTAN} (the tech lead) and the engineers, who were not part of this conversation.`,
 ].join('\n');
 
 function specPrompt(idea) {
   return [
-    `You are the tech lead for ${idea.ghRepo || idea.repo}. Write the technical spec for the epic below, grounded in this codebase.`,
+    `You are ${TRISTAN}, the tech lead for ${idea.ghRepo || idea.repo}. ${PETER}, the product manager, wrote the requirements below. Write the technical spec for the epic below, grounded in this codebase.`,
     'You are in a read-only checkout at the current directory: explore it thoroughly before designing (use parallel subagents for different areas if that helps). Never edit files or commit.',
     'Output only the markdown spec, with these sections: `# Spec: <title>`, `## Summary`, `## Current state` (the relevant code today, with file paths), `## Proposed design` (components, data model, APIs, UI), `## Changes by area` (files and modules to touch), `## Testing strategy`, `## Rollout and migration`, `## Risks and alternatives`, `## Open questions`.',
     '---',
@@ -88,7 +92,7 @@ function specPrompt(idea) {
 
 function planPrompt(idea) {
   return [
-    'You are the delivery lead. Break the approved epic below into implementation tickets for a team of AI engineering agents. Each ticket is worked by its own agent in its own branch and pull request, many at once.',
+    `You are ${DAMIAN}, the delivery lead. ${TRISTAN}, the tech lead, wrote the spec below and the user approved it. Break the approved epic below into implementation tickets for a team of AI engineering agents. Each ticket is worked by its own agent in its own branch and pull request, many at once.`,
     'Rules: every ticket is small enough for one reviewable PR and can be merged on its own; maximize parallelism, and use dependsOn only where one ticket truly needs another merged first; each description gives context, what to change (with file paths from the spec), and an acceptance-criteria checklist. Include tests in the tickets that change behaviour.',
     'You are in a read-only checkout of the codebase; look at it if you need to. Never edit files.',
     'Output only a JSON object in a ```json fence:\n```json\n{"epic": {"title": "...", "summary": "two or three sentences"}, "tickets": [{"title": "...", "description": "markdown", "lane": "features" | "bugs" | "performance", "dependsOn": [0-based indexes of earlier tickets]}]}\n```',
@@ -120,7 +124,11 @@ export function extractDoc(text) {
 
 export function parsePlan(text) {
   const m = String(text || '').match(/```json\s*([\s\S]*?)```/) || [null, text];
-  const plan = JSON.parse(m[1]);
+  return normalizePlan(JSON.parse(m[1]));
+}
+
+/** Validate a plan, from Damian or from your edits in the plan review. */
+export function normalizePlan(plan) {
   if (!plan?.epic?.title || !Array.isArray(plan.tickets) || !plan.tickets.length) throw new Error('The plan has no epic or no tickets');
   plan.tickets = plan.tickets.map((t, i) => ({
     title: String(t.title || `Ticket ${i + 1}`).slice(0, 200),
@@ -128,11 +136,11 @@ export function parsePlan(text) {
     lane: LANES[t.lane] ? t.lane : 'features',
     dependsOn: [].concat(t.dependsOn || []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d < i),
   }));
-  return plan;
+  return { epic: { title: String(plan.epic.title).slice(0, 200), summary: String(plan.epic.summary || '') }, tickets: plan.tickets };
 }
 
 // ---- running an advisor ------------------------------------------------------------------
-async function advise(idea, { step, prompt, sessionKey, resume = true, showReply = true }) {
+export async function advise(idea, { step, prompt, sessionKey, resume = true, showReply = true }) {
   const sid = ideaStream(idea.id);
   if (isActive(sid)) throw Object.assign(new Error('An agent is already working on this idea.'), { status: 409 });
   update(idea.id, { running: step });
@@ -241,7 +249,7 @@ export async function writeSpec(id, feedback) {
   const idea = getIdea(id);
   if (!idea.requirements.trim()) throw Object.assign(new Error('Write the requirements first'), { status: 400 });
   const revising = Boolean(feedback && idea.spec);
-  log(id, { kind: 'step', text: revising ? `Tech lead is revising the spec: ${feedback}` : 'Tech lead is writing the spec from the requirements and the codebase…' });
+  log(id, { kind: 'step', text: revising ? `${TRISTAN} is revising the spec: ${feedback}` : `${TRISTAN} is writing the spec from the requirements and the codebase…` });
   const prompt = revising
     ? `Revise the spec with this feedback and output the full updated spec only (markdown, no preamble).\n\nFeedback: ${feedback}\n\nCurrent spec (it may include edits by the user):\n\n${idea.spec}\n\nCurrent requirements:\n\n${idea.requirements}`
     : specPrompt(idea);
@@ -264,71 +272,123 @@ export function editIdea(id, patch) {
   if (patch.target?.type) next.target = { type: ['github', 'jira', 'local'].includes(patch.target.type) ? patch.target.type : 'github', project: patch.target.project || '' };
   if (patch.parallel != null) next.parallel = Math.max(1, Math.min(10, Number(patch.parallel) || 3));
   if (patch.stage === 'dropped' || (patch.stage === 'chatting' && idea.stage === 'dropped')) next.stage = patch.stage;
+  if (patch.stage === 'spec' && idea.stage === 'plan-review') Object.assign(next, { stage: 'spec', plan: null, specApprovedAt: null });
+  if (patch.plan) {
+    if (idea.stage !== 'plan-review') throw Object.assign(new Error('The plan can only be edited while it is under review'), { status: 400 });
+    try { next.plan = normalizePlan(patch.plan); } catch (err) { throw Object.assign(err, { status: 400 }); }
+  }
+  if (patch.delivery) next.delivery = deliverySettingsPatch(idea, patch.delivery);
   return publicIdea(update(id, next));
 }
 
-/** You approve the spec: the delivery lead plans the tickets, then code files the epic and tickets. */
+/** You approve the spec: Damian drafts the ticket plan for your review. Nothing is filed yet. */
 export async function approveSpec(id) {
   const idea = getIdea(id);
   if (!idea.spec.trim()) throw Object.assign(new Error('There is no spec to approve'), { status: 400 });
   if (idea.epic) throw Object.assign(new Error('The epic was already created'), { status: 409 });
   update(id, { stage: 'planning', specApprovedAt: now() });
-  log(id, { kind: 'step', text: '✓ Spec approved → the delivery lead is planning the epic and tickets…' });
+  log(id, { kind: 'step', text: `✓ Spec approved → ${DAMIAN} is planning the epic and tickets…` });
   try {
     const plan = parsePlan(await advise(getIdea(id), { step: 'Plan', prompt: planPrompt(getIdea(id)), sessionKey: 'delivery', resume: false, showReply: false }));
-    update(id, { plan });
-    log(id, { kind: 'step', text: `Plan: "${plan.epic.title}" with ${plan.tickets.length} ticket(s)` });
-    await fileEpic(id);
+    update(id, { plan, stage: 'plan-review' });
+    log(id, { kind: 'step', text: `✓ ${DAMIAN}'s plan is ready for your review: "${plan.epic.title}" with ${plan.tickets.length} ticket(s)` });
   } catch (err) {
-    update(id, { stage: 'spec' });
+    update(id, { stage: 'spec', specApprovedAt: null });
     fail(getIdea(id), err);
   }
+}
+
+/** Send the plan back to Damian with feedback. */
+export async function revisePlan(id, feedback) {
+  const idea = getIdea(id);
+  if (idea.stage !== 'plan-review') throw Object.assign(new Error('There is no plan under review'), { status: 400 });
+  log(id, { kind: 'step', text: `${DAMIAN} is revising the plan: ${feedback}` });
+  const prompt = `Revise the ticket plan with this feedback, keeping the same rules, and output the full updated plan as the same JSON object in a \`\`\`json fence.\n\nFeedback: ${feedback}\n\nCurrent plan (it may include edits by the user):\n\n\`\`\`json\n${JSON.stringify(idea.plan, null, 2)}\n\`\`\``;
+  try {
+    const plan = parsePlan(await advise(idea, { step: 'Plan', prompt: idea.sessions?.delivery ? prompt : `${planPrompt(idea)}\n\n---\n\n${prompt}`, sessionKey: 'delivery', showReply: false }));
+    update(id, { plan });
+    log(id, { kind: 'step', text: `✓ Plan revised: ${plan.tickets.length} ticket(s)` });
+  } catch (err) {
+    fail(getIdea(id), err);
+  }
+}
+
+/** You approve the plan: code files the epic and its tickets, then engineering starts. */
+export async function approvePlan(id) {
+  const idea = getIdea(id);
+  if (idea.stage !== 'plan-review' || !idea.plan) throw Object.assign(new Error('There is no plan to approve'), { status: 400 });
+  if (idea.epic) throw Object.assign(new Error('The epic was already created'), { status: 409 });
+  update(id, { stage: 'planning', planApprovedAt: now() });
+  log(id, { kind: 'step', text: '✓ Plan approved → filing the epic and tickets…' });
+  try {
+    await fileEpic(id);
+  } catch (err) {
+    update(id, { stage: 'plan-review', planApprovedAt: null });
+    fail(getIdea(id), err);
+  }
+}
+
+const LANE_LABEL = { bugs: 'bug', performance: 'performance', features: 'feature' };
+
+function epicBody(idea) {
+  return [idea.plan.epic.summary, '## Requirements', idea.requirements, '## Technical spec', idea.spec].join('\n\n').slice(0, 55000);
+}
+
+/** Plain code: file one ticket under the epic. `siblings` resolves dependsOn indexes. */
+export async function fileTicket(idea, epic, t, siblings) {
+  const deps = t.dependsOn.map((d) => siblings[d]).filter(Boolean);
+  const depText = deps.length ? ` Depends on: ${deps.map((d) => `${d.key} ${d.title}`).join(', ')}.` : '';
+  if (idea.target.type === 'github') {
+    const body = [t.description, `---\nPart of epic ${epic.key}.${depText}`].join('\n\n');
+    const issue = await github.createIssue(idea.ghRepo, { title: t.title, body, labels: ['ama-epic', LANE_LABEL[t.lane]] });
+    return { ...t, ...issue, streamId: null };
+  }
+  if (idea.target.type === 'jira') {
+    const description = `${t.description}\n\nPart of epic ${epic.key}.${depText}`;
+    const issue = await jira.createIssue({ project: idea.target.project, summary: t.title, description, types: [t.lane === 'bugs' ? 'Bug' : 'Story', 'Task'], parent: epic.key });
+    return { ...t, ...issue, streamId: null };
+  }
+  const todo = addOther({ summary: t.title, description: `${t.description}\n\nPart of ${epic.title || idea.plan.epic.title}.${depText}`, repo: idea.repo });
+  todo.lane = t.lane;
+  save();
+  return { ...t, key: todo.key, url: '', todoId: todo.id, streamId: null };
+}
+
+/** Keep the GitHub epic's task list in step with the tickets (checked when merged, struck when dropped). */
+export async function syncEpicTasks(id) {
+  const idea = getIdea(id);
+  if (idea.target.type !== 'github' || !idea.epic?.number) return;
+  const tasks = idea.tickets.map((t) => {
+    if (t.dropped) return `- [x] ~~${t.key} ${t.title}~~ (dropped: ${t.dropped.reason})`;
+    return `- [${streamDone(t.streamId && getStream(t.streamId)) ? 'x' : ' '}] ${t.key} ${t.title}`;
+  });
+  await github.updateIssueBody(idea.ghRepo, idea.epic.number, `${epicBody(idea)}\n\n## Tickets\n\n${tasks.join('\n')}`);
 }
 
 /** Plain code: create the epic and its tickets where the idea's target says. */
 async function fileEpic(id) {
   const idea = getIdea(id);
   const { plan, target } = idea;
-  const epicBody = [plan.epic.summary, '## Requirements', idea.requirements, '## Technical spec', idea.spec].join('\n\n').slice(0, 60000);
-  const created = [];
   let epic;
-
   if (target.type === 'github') {
     if (!idea.ghRepo) throw new Error(`${idea.repo} has no GitHub remote; pick Jira or local tasks instead`);
     await github.ensureLabel(idea.ghRepo, 'epic', '3e4b9e');
     await github.ensureLabel(idea.ghRepo, 'ama-epic', '6f42c1');
-    for (const l of ['bug', 'performance', 'feature']) await github.ensureLabel(idea.ghRepo, l).catch(() => {});
-    epic = await github.createIssue(idea.ghRepo, { title: plan.epic.title, body: epicBody, labels: ['epic'] });
-    for (const [i, t] of plan.tickets.entries()) {
-      const deps = t.dependsOn.map((d) => created[d] && `${created[d].key} ${created[d].title}`).filter(Boolean);
-      const body = [t.description, `---\nPart of epic ${epic.key}.${deps.length ? ` Depends on: ${deps.join(', ')}.` : ''}`].join('\n\n');
-      const label = { bugs: 'bug', performance: 'performance', features: 'feature' }[t.lane];
-      const issue = await github.createIssue(idea.ghRepo, { title: t.title, body, labels: ['ama-epic', label] });
-      created.push({ ...t, ...issue, index: i });
-    }
-    const tasks = created.map((t) => `- [ ] ${t.key} ${t.title}`).join('\n');
-    await github.updateIssueBody(idea.ghRepo, epic.number, `${epicBody.slice(0, 55000)}\n\n## Tickets\n\n${tasks}`);
+    for (const l of Object.values(LANE_LABEL)) await github.ensureLabel(idea.ghRepo, l).catch(() => {});
+    epic = await github.createIssue(idea.ghRepo, { title: plan.epic.title, body: epicBody(idea), labels: ['epic'] });
   } else if (target.type === 'jira') {
     if (!target.project) throw new Error('Pick the Jira project for the epic');
-    epic = await jira.createIssue({ project: target.project, summary: plan.epic.title, description: epicBody, types: ['Epic'] });
-    for (const [i, t] of plan.tickets.entries()) {
-      const deps = t.dependsOn.map((d) => created[d]?.key).filter(Boolean);
-      const description = `${t.description}\n\nPart of epic ${epic.key}.${deps.length ? ` Depends on: ${deps.join(', ')}.` : ''}`;
-      const issue = await jira.createIssue({ project: target.project, summary: t.title, description, types: [t.lane === 'bugs' ? 'Bug' : 'Story', 'Task'], parent: epic.key });
-      created.push({ ...t, ...issue, index: i });
-    }
+    epic = await jira.createIssue({ project: target.project, summary: plan.epic.title, description: epicBody(idea), types: ['Epic'] });
   } else {
     epic = { key: `EPIC-${idea.id}`, url: '' };
-    for (const [i, t] of plan.tickets.entries()) {
-      const deps = t.dependsOn.map((d) => created[d]?.key).filter(Boolean);
-      const todo = addOther({ summary: t.title, description: `${t.description}\n\nPart of ${plan.epic.title}.${deps.length ? ` Depends on: ${deps.join(', ')}.` : ''}`, repo: idea.repo });
-      todo.lane = t.lane;
-      created.push({ ...t, key: todo.key, url: '', todoId: todo.id, index: i });
-    }
   }
-
-  update(id, { epic: { ...epic, title: plan.epic.title }, tickets: created.map((t) => ({ ...t, streamId: null })), stage: 'building' });
-  log(id, { kind: 'step', text: `✓ Created epic ${epic.key} and ${created.length} ticket(s) → engineering picks them up` });
+  epic = { ...epic, title: plan.epic.title };
+  const created = [];
+  for (const t of plan.tickets) created.push(await fileTicket(idea, epic, t, created));
+  // The watcher's clock starts now; no status update until something changes.
+  update(id, { epic, tickets: created, stage: 'building', delivery: { ...(idea.delivery || {}), lastStatusAt: now() } });
+  await syncEpicTasks(id).catch(() => {});
+  log(id, { kind: 'step', text: `✓ Created epic ${epic.key} and ${created.length} ticket(s) → engineering picks them up, ${DAMIAN} watches the delivery` });
   buildTick().catch(() => {});
 }
 
@@ -345,27 +405,33 @@ function queueItem(idea, t) {
   return { ...todo, ...base, id: t.todoId, key: t.key, type: 'other', sourceId: 'other' };
 }
 
-const streamDone = (s) => s && ['Merged', 'Done'].includes(s.status);
+export const streamDone = (s) => s && ['Merged', 'Done'].includes(s.status);
 const streamOpen = (s) => s && !FINISHED.includes(s.status);
 
 let building = false;
-/** For each epic being built, claim the tickets whose dependencies have merged, a few at a time. */
+/**
+ * Every minute, plain code: for each epic being built, claim the tickets whose dependencies are
+ * merged (or dropped), a few at a time; let Damian's watcher look for problems; start the
+ * close-out when every ticket is merged or dropped.
+ */
 export async function buildTick() {
   if (building) return;
   building = true;
   try {
+    for (const idea of ideas().filter((i) => i.stage === 'closing' && !i.running && !i.delivery?.closeoutError)) closeOut(idea.id).catch(() => {});
     for (const idea of ideas().filter((i) => i.stage === 'building')) {
       const streams = idea.tickets.map((t) => (t.streamId ? getStream(t.streamId) : null));
-      if (idea.tickets.length && streams.every(streamDone)) {
-        update(idea.id, { stage: 'done' });
-        log(idea.id, { kind: 'step', text: `✓ Every ticket of ${idea.epic?.key} is done` });
+      const resolved = (i) => idea.tickets[i]?.dropped || streamDone(streams[i]);
+      if (idea.tickets.length && idea.tickets.every((t, i) => resolved(i))) {
+        log(idea.id, { kind: 'step', text: `✓ Every ticket of ${idea.epic?.key} is merged or dropped` });
+        closeOut(idea.id).catch(() => {});
         continue;
       }
       let running = streams.filter(streamOpen).length;
       for (const [i, t] of idea.tickets.entries()) {
         if (running >= (idea.parallel || 3)) break;
-        if (t.streamId) continue;
-        if (!t.dependsOn.every((d) => streamDone(streams[d]))) continue;
+        if (t.streamId || t.dropped || t.error) continue;
+        if (!t.dependsOn.every(resolved)) continue;
         const item = queueItem(idea, t);
         // Someone claimed it by hand already: adopt that stream.
         const existing = state.streams.find((s) => s.ticket.id === item.id || (t.url && s.ticket.url === t.url));
@@ -377,7 +443,7 @@ export async function buildTick() {
         try {
           const stream = await claim(item, { repo: idea.repo });
           idea.tickets[i] = { ...t, streamId: stream.id };
-          updateStream(stream.id, { epic: { id: idea.id, key: idea.epic?.key, title: idea.epic?.title } });
+          updateStream(stream.id, { epic: { id: idea.id, key: idea.epic?.key, title: idea.epic?.title }, ...(t.guidance ? { guidance: t.guidance } : {}) });
           appendActivity(stream.id, { kind: 'system', step: 'Claim', text: `Picked up for epic ${idea.epic?.key}: ${idea.epic?.title}` });
           log(idea.id, { kind: 'step', text: `▶ Engineering started ${t.key} ${t.title}` });
           running++;
@@ -387,6 +453,7 @@ export async function buildTick() {
         }
       }
       update(idea.id, { tickets: [...idea.tickets] });
+      watch(getIdea(idea.id));
     }
   } finally {
     building = false;
@@ -402,10 +469,11 @@ export function epicTicketRefs() {
 
 /** After a restart nothing is running: clear stale flags, and put an interrupted plan back to review. */
 export function resetAfterRestart() {
+  resetDeliveryAfterRestart();
   let changed = false;
   for (const i of ideas()) {
     if (i.running) { i.running = null; changed = true; }
-    if (i.stage === 'planning' && !i.epic) { i.stage = 'spec'; changed = true; }
+    if (i.stage === 'planning' && !i.epic) { i.stage = i.plan ? 'plan-review' : 'spec'; changed = true; }
   }
   if (changed) save();
 }
@@ -420,7 +488,8 @@ export function ideaDetail(id) {
   return {
     idea: publicIdea(idea),
     messages: readActivity(ideaStream(id)),
-    streams: idea.tickets.map((t) => (t.streamId ? getStream(t.streamId) : null)).filter(Boolean).map((s) => ({ id: s.id, status: s.status, stage: s.stage, pr: s.pr, key: s.ticket.key })),
+    streams: idea.tickets.map((t) => (t.streamId ? getStream(t.streamId) : null)).filter(Boolean).map((s) => ({ id: s.id, status: s.status, stage: s.stage, statusDetail: s.statusDetail, updatedAt: s.updatedAt, pr: s.pr, key: s.ticket.key })),
+    deliveryDefaults: DELIVERY_DEFAULTS,
   };
 }
 

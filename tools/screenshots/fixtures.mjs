@@ -262,19 +262,47 @@ const epicIdea = {
   tickets: [
     { key: 'PAY-641', url: 'https://acme.atlassian.net/browse/PAY-641', title: 'Track spend per repo and month', lane: 'features', dependsOn: [], streamId: 'e1' },
     { key: 'PAY-642', url: 'https://acme.atlassian.net/browse/PAY-642', title: 'Budget settings in Autopilot', lane: 'features', dependsOn: [0], streamId: 'e2' },
-    { key: 'PAY-643', url: 'https://acme.atlassian.net/browse/PAY-643', title: 'Pause new streams at 100% of budget', lane: 'features', dependsOn: [0], streamId: 'e3' },
+    { key: 'PAY-643', url: 'https://acme.atlassian.net/browse/PAY-643', title: 'Pause new streams at 100% of budget', lane: 'features', dependsOn: [0], streamId: 'e3', attempts: 1 },
     { key: 'PAY-644', url: 'https://acme.atlassian.net/browse/PAY-644', title: 'Cache the cost roll-up instead of recomputing per request', lane: 'performance', dependsOn: [], streamId: 'e4' },
     { key: 'PAY-645', url: 'https://acme.atlassian.net/browse/PAY-645', title: 'Warn at 80% with a toast and a notification', lane: 'features', dependsOn: [1, 2] },
+    { key: 'PAY-646', url: 'https://acme.atlassian.net/browse/PAY-646', title: 'Seed the budget table in the test fixtures', lane: 'bugs', dependsOn: [], streamId: 'e5', addedBy: 'Damian' },
   ],
+  delivery: {
+    health: 'at-risk',
+    updates: [
+      {
+        at: ago(14), health: 'at-risk', by: 'Damian',
+        summary: 'PAY-643 failed validation twice on a missing fixture; the rest is on track.',
+        update: '**Done:** PAY-641, PAY-644.\n\n**In review:** PAY-642 (PR #318) has waited 7h for a reviewer.\n\n**Blocked:** PAY-643 fails because the test DB has no budget rows. I split that out as PAY-646 and retried PAY-643 with guidance.\n\n**Next:** PAY-645 starts when PAY-642 and PAY-643 merge.',
+        actions: ['✓ add PAY-646 Seed the budget table in the test fixtures', '✓ retry PAY-643: Wait for PAY-646, then rerun validation against the seeded fixtures.', '✓ escalate: PR #318 has waited 7h for a review. Can you review it?'],
+      },
+      { at: ago(300), health: 'on-track', by: 'auto', summary: '1/5 done, 0 in review, 0 need attention', update: '' },
+    ],
+  },
   costUsd: 3.12, createdAt: ago(600), updatedAt: ago(12), sessions: {},
 };
 const ideas = [
   { id: 'a42c', title: 'Blocked-agent inbox', repo: 'web-app', ghRepo: 'acme/web-app', stage: 'spec', verdict, requirements, spec, specApprovedAt: null, target: { type: 'github' }, parallel: 3, plan: null, epic: null, tickets: [], costUsd: 1.46, createdAt: ago(50), updatedAt: ago(31), sessions: {} },
   epicIdea,
+  {
+    id: 'e9a1', title: 'Saved views for My Work', repo: 'web-app', ghRepo: 'acme/web-app', stage: 'plan-review', verdict, requirements: '# Saved views', spec: '# Spec: Saved views', specApprovedAt: ago(20), target: { type: 'github' }, parallel: 3,
+    plan: {
+      epic: { title: 'Saved views for My Work', summary: 'Save a filter and sort of My Work as a named view, switch views from a menu, and share them through a link.' },
+      tickets: [
+        { title: 'Store named views in state with a migration', description: 'Add `views` to state.json…', lane: 'features', dependsOn: [] },
+        { title: 'Views API: list, create, rename, delete', description: '', lane: 'features', dependsOn: [0] },
+        { title: 'View switcher menu in My Work', description: '', lane: 'features', dependsOn: [1] },
+        { title: 'Share a view through a URL hash', description: '', lane: 'features', dependsOn: [2] },
+        { title: 'Memoize the filtered stream list', description: '', lane: 'performance', dependsOn: [] },
+      ],
+    },
+    epic: null, tickets: [], costUsd: 2.08, createdAt: ago(200), updatedAt: ago(18), sessions: {},
+  },
   { id: 'c03d', title: 'Slack digest of merged PRs', repo: 'web-app', stage: 'chatting', verdict: null, requirements: '', spec: '', tickets: [], createdAt: ago(1500), updatedAt: ago(1400), target: { type: 'github' } },
   { id: 'd77e', title: 'Rewrite the dashboard in Svelte', repo: 'web-app', stage: 'dropped', verdict: { ...verdict, decision: 'drop' }, requirements: '', spec: '', tickets: [], createdAt: ago(4000), updatedAt: ago(3900), target: { type: 'github' } },
 ];
 const ideaDetail = {
+  e9a1: { idea: ideas[2], messages: [t(19, { kind: 'step', text: "✓ Damian's plan is ready for your review: \"Saved views for My Work\" with 5 ticket(s)" })], streams: [] },
   a42c: { idea: ideas[0], messages: ideaChat, streams: [] },
   b81f: {
     idea: epicIdea,
@@ -284,19 +312,25 @@ const ideaDetail = {
       t(600, { kind: 'verdict', verdict: epicIdea.verdict }),
       t(560, { kind: 'step', text: '✓ Requirements ready: Per-repo cost budgets' }),
       t(420, { kind: 'step', text: '✓ Spec revised' }),
-      t(300, { kind: 'step', text: '✓ Spec approved → the delivery lead is planning the epic and tickets…' }),
+      t(300, { kind: 'step', text: '✓ Spec approved → Damian is planning the epic and tickets…' }),
       t(297, { kind: 'step', text: '✓ Created epic PAY-640 and 5 ticket(s) → engineering picks them up' }),
       t(296, { kind: 'step', text: '▶ Engineering started PAY-641 Track spend per repo and month' }),
       t(296, { kind: 'step', text: '▶ Engineering started PAY-644 Cache the cost roll-up instead of recomputing per request' }),
       t(120, { kind: 'step', text: '▶ Engineering started PAY-642 Budget settings in Autopilot' }),
       t(118, { kind: 'step', text: '▶ Engineering started PAY-643 Pause new streams at 100% of budget' }),
+      t(15, { kind: 'step', text: 'Damian is checking in: New problem: PAY-643 Needs attention: Validation failed' }),
+      t(14, { kind: 'step', text: 'Damian: add PAY-646 Seed the budget table in the test fixtures' }),
+      t(14, { kind: 'step', text: 'Damian: retry PAY-643: Wait for PAY-646, then rerun validation against the seeded fixtures.' }),
+      t(14, { kind: 'escalation', text: 'PR #318 has waited 7h for a review. Can you review it?' }),
     ],
     streams: [
       { id: 'e1', status: 'Merged', key: 'PAY-641', pr: { number: 311, url: 'https://github.com/acme/payments-api/pull/311' } },
       { id: 'e2', status: 'In Code review', key: 'PAY-642', pr: { number: 318, url: 'https://github.com/acme/payments-api/pull/318' } },
       { id: 'e3', status: 'Running', stage: 'Implement', key: 'PAY-643' },
       { id: 'e4', status: 'Merged', key: 'PAY-644', pr: { number: 314, url: 'https://github.com/acme/payments-api/pull/314' } },
+      { id: 'e5', status: 'Running', stage: 'Implement', key: 'PAY-646' },
     ],
+    deliveryDefaults: { statusEveryHours: 24, staleHours: 6, postUpdates: true, maxRetries: 2, maxAdded: 8, maxFollowUpRounds: 1, maxCheckInsPerDay: 4 },
   },
 };
 

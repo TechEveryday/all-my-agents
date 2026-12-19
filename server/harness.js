@@ -100,7 +100,7 @@ function buildArgs({ harness, model, effort, prompt, sessionId, cwd, readOnly })
     if (model) args.push('--model', model);
     if (effort) args.push('--effort', effort);
     if (sessionId) args.push('--resume', sessionId);
-    // Advisors (Peter, tech lead, delivery lead) read the code but never change it.
+    // Advisors (Peter, Tristan and Damian) read the code but never change it.
     if (readOnly) args.push('--disallowedTools', 'Edit', 'Write', 'NotebookEdit');
     return args;
   }
