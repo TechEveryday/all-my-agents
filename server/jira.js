@@ -135,3 +135,47 @@ export async function getIssue(key) {
     comments: (f.comment?.comments || []).slice(-30).map((c) => ({ author: c.author?.displayName || '', created: c.created, body: adfToText(c.body).trim() })),
   };
 }
+
+/** Markdown-ish text to a minimal Atlassian Document: paragraphs, headings, bullets and code blocks. */
+export function textToAdf(text) {
+  const content = [];
+  const para = (t) => ({ type: 'paragraph', content: t ? [{ type: 'text', text: t }] : [] });
+  const blocks = String(text || '').replace(/\r/g, '').split(/\n{2,}/);
+  for (const block of blocks) {
+    const b = block.trimEnd();
+    if (!b.trim()) continue;
+    const fence = b.match(/^```[\w-]*\n([\s\S]*?)\n?```$/);
+    if (fence) { content.push({ type: 'codeBlock', content: fence[1] ? [{ type: 'text', text: fence[1] }] : [] }); continue; }
+    const h = b.match(/^(#{1,6})\s+(.*)$/);
+    if (h && !b.includes('\n')) { content.push({ type: 'heading', attrs: { level: Math.min(h[1].length, 6) }, content: [{ type: 'text', text: h[2] }] }); continue; }
+    const lines = b.split('\n');
+    if (lines.every((l) => /^\s*([-*]|\d+\.)\s+/.test(l))) {
+      const ordered = /^\s*\d+\./.test(lines[0]);
+      content.push({
+        type: ordered ? 'orderedList' : 'bulletList',
+        content: lines.map((l) => ({ type: 'listItem', content: [para(l.replace(/^\s*([-*]|\d+\.)\s+/, ''))] })),
+      });
+      continue;
+    }
+    content.push({ type: 'paragraph', content: lines.flatMap((l, i) => [...(i ? [{ type: 'hardBreak' }] : []), ...(l ? [{ type: 'text', text: l }] : [])]) });
+  }
+  return { type: 'doc', version: 1, content: content.length ? content : [para('')] };
+}
+
+/** Create an issue; `parent` links a story/task to its epic. Tries each issue type name in turn. */
+export async function createIssue({ project, summary, description, types = ['Task'], parent, labels = [] }) {
+  const { base } = config();
+  let lastErr;
+  for (const name of types) {
+    try {
+      const fields = { project: { key: project }, summary: summary.slice(0, 250), issuetype: { name }, description: textToAdf(description), labels };
+      if (parent) fields.parent = { key: parent };
+      const r = await jira('/rest/api/3/issue', { method: 'POST', body: { fields } });
+      return { key: r.key, url: `${base}/browse/${r.key}` };
+    } catch (err) {
+      lastErr = err;
+      if (err.status !== 400) throw err;
+    }
+  }
+  throw lastErr;
+}

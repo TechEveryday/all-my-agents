@@ -200,14 +200,117 @@ const autopilot = {
   },
 };
 
+// ---- Peter (PM) ----
+const verdict = { decision: 'build', confidence: 0.8, summary: 'Real, frequent pain for anyone running more than a handful of agents, and cheap to build on the stream state we already keep. Ship a small first version.', risks: ['A noisy inbox if every pause counts as blocked', 'Overlaps with the Needs attention status'], openQuestions: ['Should a stream waiting on CI count as blocked?'] };
+const requirements = `# Blocked-agent inbox
+
+## Problem
+With a dozen agents running, it is hard to see which ones are waiting on you, and on what. People scan every row and still miss the stream that has been stuck on a review for hours.
+
+## Goals
+- See every stream that needs you in one place, oldest first.
+- Know in one glance what each one is waiting on.
+
+## Non-goals
+- Changing how agents run or retry.
+
+## Requirements
+1. My Work shows an Inbox above the streams with every stream waiting on a person.
+2. Each inbox row says what it waits on: review, CI, an answer, or a merge conflict.
+3. Rows are sorted by how long they have waited, oldest first.
+4. Clicking a row opens that stream's Agent Activity rail.
+
+## Success metrics
+- Median time a stream waits on a person drops by half.`;
+const spec = `# Spec: Blocked-agent inbox
+
+## Summary
+Derive a \`waitingOn\` reason for every stream on the server and render an Inbox panel at the top of My Work, fed by the existing SSE \`stream\` events.
+
+## Current state
+- \`server/workflow.js\` sets \`status\` and \`statusDetail\` as steps run; "Needs attention" covers every kind of wait.
+- \`client/src/pages/MyWork.jsx\` renders streams grouped by status; there is no notion of *why* a stream waits.
+
+## Proposed design
+- **Server:** add \`waitingOn: 'review' | 'ci' | 'answer' | 'conflict' | null\` and \`waitingSince\`, set in \`setStatus()\` from the step that stopped.
+- **Client:** new \`Inbox.jsx\` above the stream table, sorted by \`waitingSince\`. Rows open the rail via \`onOpenRail\`.
+
+## Changes by area
+1. \`server/workflow.js\`: compute \`waitingOn\` in \`setStatus()\`.
+2. \`server/store.js\`: migrate existing streams (\`waitingOn: null\`).
+3. \`client/src/pages/Inbox.jsx\` (new) and \`MyWork.jsx\`.
+
+## Testing strategy
+- Unit tests for the \`waitingOn\` mapping of each step result.
+- Screenshot fixture with one stream of each kind.`;
+const ideaChat = [
+  t(48, { kind: 'user', text: 'With a dozen agents going I keep missing the ones that are stuck waiting on me. What if My Work had an inbox of blocked agents?' }),
+  t(47, { kind: 'tool', text: 'Read: client/src/pages/MyWork.jsx' }),
+  t(47, { kind: 'agent', text: 'I like it. Today **Needs attention** lumps together "waiting on your review", "CI is red" and "the agent has a question", so you have to open each one to find out.\n\nTwo questions before I vet it:\n- Is this mostly about *finding* blocked streams, or about knowing *what* to do with each one?\n- Should a stream that is just waiting on CI count? That one does not need you yet.' }),
+  t(44, { kind: 'user', text: 'Both, but mostly knowing what each one needs. CI only counts when it failed.' }),
+  t(43, { kind: 'user', text: 'Vet this idea now as a product decision: user value, fit with the product, cost and complexity against value, risks, and better alternatives. Give your recommendation, then end with the verdict block.' }),
+  t(42, { kind: 'agent', text: 'Worth building. It answers the question you ask most often ("what needs me?") with data we already have, and the first version is one server field plus one panel.\n\nThe better version of the idea: make the *reason* the headline, not the status. That is what saves the clicks.' }),
+  t(42, { kind: 'verdict', verdict }),
+  t(40, { kind: 'step', text: '✓ Requirements ready: Blocked-agent inbox' }),
+  t(31, { kind: 'step', text: '✓ Spec ready for your review' }),
+];
+const epicIdea = {
+  id: 'b81f', title: 'Per-repo cost budgets', repo: 'payments-api', ghRepo: 'acme/payments-api', stage: 'building', verdict: { ...verdict, summary: 'Prevents surprise bills.' },
+  requirements: '# Per-repo cost budgets', spec: '# Spec: Per-repo cost budgets', specApprovedAt: ago(300), target: { type: 'jira', project: 'PAY' }, parallel: 3,
+  plan: { epic: { title: 'Per-repo cost budgets', summary: 'Let each repo set a monthly agent budget; warn at 80% and pause new streams at 100%.' } },
+  epic: { key: 'PAY-640', url: 'https://acme.atlassian.net/browse/PAY-640', title: 'Per-repo cost budgets' },
+  tickets: [
+    { key: 'PAY-641', url: 'https://acme.atlassian.net/browse/PAY-641', title: 'Track spend per repo and month', lane: 'features', dependsOn: [], streamId: 'e1' },
+    { key: 'PAY-642', url: 'https://acme.atlassian.net/browse/PAY-642', title: 'Budget settings in Autopilot', lane: 'features', dependsOn: [0], streamId: 'e2' },
+    { key: 'PAY-643', url: 'https://acme.atlassian.net/browse/PAY-643', title: 'Pause new streams at 100% of budget', lane: 'features', dependsOn: [0], streamId: 'e3' },
+    { key: 'PAY-644', url: 'https://acme.atlassian.net/browse/PAY-644', title: 'Cache the cost roll-up instead of recomputing per request', lane: 'performance', dependsOn: [], streamId: 'e4' },
+    { key: 'PAY-645', url: 'https://acme.atlassian.net/browse/PAY-645', title: 'Warn at 80% with a toast and a notification', lane: 'features', dependsOn: [1, 2] },
+  ],
+  costUsd: 3.12, createdAt: ago(600), updatedAt: ago(12), sessions: {},
+};
+const ideas = [
+  { id: 'a42c', title: 'Blocked-agent inbox', repo: 'web-app', ghRepo: 'acme/web-app', stage: 'spec', verdict, requirements, spec, specApprovedAt: null, target: { type: 'github' }, parallel: 3, plan: null, epic: null, tickets: [], costUsd: 1.46, createdAt: ago(50), updatedAt: ago(31), sessions: {} },
+  epicIdea,
+  { id: 'c03d', title: 'Slack digest of merged PRs', repo: 'web-app', stage: 'chatting', verdict: null, requirements: '', spec: '', tickets: [], createdAt: ago(1500), updatedAt: ago(1400), target: { type: 'github' } },
+  { id: 'd77e', title: 'Rewrite the dashboard in Svelte', repo: 'web-app', stage: 'dropped', verdict: { ...verdict, decision: 'drop' }, requirements: '', spec: '', tickets: [], createdAt: ago(4000), updatedAt: ago(3900), target: { type: 'github' } },
+];
+const ideaDetail = {
+  a42c: { idea: ideas[0], messages: ideaChat, streams: [] },
+  b81f: {
+    idea: epicIdea,
+    messages: [
+      t(640, { kind: 'user', text: 'Autopilot is great but I have no idea what it costs per repo until the bill arrives.' }),
+      t(639, { kind: 'agent', text: 'That is a trust problem as much as a cost one: if you cannot predict spend you will turn Autopilot off. A monthly budget per repo with a warning and a hard stop would fix both.' }),
+      t(600, { kind: 'verdict', verdict: epicIdea.verdict }),
+      t(560, { kind: 'step', text: '✓ Requirements ready: Per-repo cost budgets' }),
+      t(420, { kind: 'step', text: '✓ Spec revised' }),
+      t(300, { kind: 'step', text: '✓ Spec approved → the delivery lead is planning the epic and tickets…' }),
+      t(297, { kind: 'step', text: '✓ Created epic PAY-640 and 5 ticket(s) → engineering picks them up' }),
+      t(296, { kind: 'step', text: '▶ Engineering started PAY-641 Track spend per repo and month' }),
+      t(296, { kind: 'step', text: '▶ Engineering started PAY-644 Cache the cost roll-up instead of recomputing per request' }),
+      t(120, { kind: 'step', text: '▶ Engineering started PAY-642 Budget settings in Autopilot' }),
+      t(118, { kind: 'step', text: '▶ Engineering started PAY-643 Pause new streams at 100% of budget' }),
+    ],
+    streams: [
+      { id: 'e1', status: 'Merged', key: 'PAY-641', pr: { number: 311, url: 'https://github.com/acme/payments-api/pull/311' } },
+      { id: 'e2', status: 'In Code review', key: 'PAY-642', pr: { number: 318, url: 'https://github.com/acme/payments-api/pull/318' } },
+      { id: 'e3', status: 'Running', stage: 'Implement', key: 'PAY-643' },
+      { id: 'e4', status: 'Merged', key: 'PAY-644', pr: { number: 314, url: 'https://github.com/acme/payments-api/pull/314' } },
+    ],
+  },
+};
+
 /** Response body for an /api path, or undefined for unknown routes. */
 export function fixture(pathname) {
   const m = pathname.match(/^\/api\/streams\/([^/]+)\/activity$/);
   if (m) return { activity: activity[m[1]] || [] };
+  const idea = pathname.match(/^\/api\/ideas\/([^/]+)$/);
+  if (idea) return ideaDetail[idea[1]];
   return {
     '/api/meta': { platform: 'darwin', commit: { sha: '6676db6f2c1e', short: '6676db6', dirty: false }, github: { login: 'you', url: 'https://github.com' } },
     '/api/settings': { reposRoot: '/Users/you/repos', worktreesRoot: '/Users/you/.all-my-agents/worktrees', branchPrefix: 'feature/', autoPickup: true, deleteWorktreeOnDone: true, notifyAttention: true, permissionMode: 'auto', mergeMethod: 'squash', maxFeedbackLoops: 3, defaultModel: 'claude:opus', agentRuntime: 'cloud', cloudTimeoutHours: 6, chiefOfStaff: true },
     '/api/autopilot': autopilot,
+    '/api/ideas': { ideas },
     '/api/streams': { streams },
     '/api/models': { models },
     '/api/workflow': { steps, commit: { runs: 'skill', skill: 'commit', script: '' }, prefetch: { plan: 'scripts/fetch-ticket.mjs', 'pr-feedback': 'scripts/fetch-pr-feedback.sh' } },

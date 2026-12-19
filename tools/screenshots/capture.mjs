@@ -39,14 +39,15 @@ async function serveBuild() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function open(page, base, { tab, rail = null, workflowView = 'visual' }) {
+async function open(page, base, { tab, rail = null, workflowView = 'visual', idea = null }) {
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.evaluate((t, r, v) => {
+  await page.evaluate((t, r, v, i) => {
     localStorage.setItem('ama-page', t);
+    if (i) localStorage.setItem('ama-idea', i);
     localStorage.setItem('ama-workflow-view', v);
     if (r) localStorage.setItem('ama-rail', r);
     else localStorage.removeItem('ama-rail');
-  }, tab, rail, workflowView);
+  }, tab, rail, workflowView, idea);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('main .card');
   await sleep(700); // let data land and the rail's slide-in finish
@@ -55,6 +56,13 @@ async function open(page, base, { tab, rail = null, workflowView = 'visual' }) {
 const SHOTS = [
   { name: 'my-work', tab: 'work', fullPage: true },
   { name: 'agent-activity', tab: 'work', rail: 's-bug-7c1f' },
+  { name: 'peter', tab: 'peter', idea: 'a42c' },
+  {
+    name: 'peter-epic',
+    tab: 'peter',
+    idea: 'b81f',
+    fullPage: true,
+  },
   { name: 'autopilot', tab: 'autopilot', fullPage: true },
   {
     name: 'actions-menu',

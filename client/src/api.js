@@ -49,7 +49,7 @@ let source = null;
 function ensureSource() {
   if (source) return;
   source = new EventSource('/api/events');
-  for (const evt of ['stream', 'stream-removed', 'activity', 'todos-changed', 'notice']) {
+  for (const evt of ['stream', 'stream-removed', 'activity', 'todos-changed', 'notice', 'idea', 'idea-removed']) {
     source.addEventListener(evt, (e) => {
       const data = JSON.parse(e.data);
       for (const fn of listeners.get(evt) || []) fn(data);

@@ -93,13 +93,15 @@ export function parseModel(value) {
   return HARNESSES[harness] ? { harness, model: rest.join(':') } : { harness: 'claude', model: value };
 }
 
-function buildArgs({ harness, model, effort, prompt, sessionId, cwd }) {
+function buildArgs({ harness, model, effort, prompt, sessionId, cwd, readOnly }) {
   const perm = state.settings.permissionMode || 'auto';
   if (harness === 'claude') {
     const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', perm];
     if (model) args.push('--model', model);
     if (effort) args.push('--effort', effort);
     if (sessionId) args.push('--resume', sessionId);
+    // Advisors (Peter, tech lead, delivery lead) read the code but never change it.
+    if (readOnly) args.push('--disallowedTools', 'Edit', 'Write', 'NotebookEdit');
     return args;
   }
   if (harness === 'cursor') {
@@ -169,9 +171,9 @@ function interpret(obj, ctx) {
  * Run an agent headlessly in `cwd`.
  * Resolves { ok, sessionId, text, killed }.
  */
-export async function runAgent({ modelValue, effort, prompt, cwd, sessionId, streamId, onActivity }) {
+export async function runAgent({ modelValue, effort, prompt, cwd, sessionId, streamId, onActivity, readOnly = false }) {
   const { harness, model } = parseModel(modelValue);
-  const args = buildArgs({ harness, model, effort: HARNESSES[harness].efforts.includes(effort) ? effort : '', prompt, sessionId, cwd });
+  const args = buildArgs({ harness, model, effort: HARNESSES[harness].efforts.includes(effort) ? effort : '', prompt, sessionId, cwd, readOnly });
   const ctx = { sessionId, lastText: '', isError: false, cost: null };
   const stderr = [];
   onActivity({ kind: 'system', text: `Running ${HARNESSES[harness].label}${model ? ` (${model}${effort ? `, ${effort}` : ''})` : ''}${sessionId ? ' · resumed session' : ''}` });

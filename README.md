@@ -4,7 +4,9 @@ A dashboard for the whole life of a ticket. Pull work from Jira or GitHub issues
 Code, Cursor Agent, Codex) carry it from plan to merged PR. Every task gets its own branch and git worktree, so many
 run in parallel. Each stream's agent is a **chief of staff** that hands work to parallel subagents. By default it runs
 as a **Claude Code cloud session**, not on your machine. With **Autopilot** on, Bugs, Performance and Features lanes
-keep work moving without you, and a **product manager** agent keeps proposing what to build next.
+keep work moving without you, and a **product manager** agent keeps proposing what to build next. Chat with
+**Peter**, the PM, to turn your own idea into vetted requirements, a spec, an epic and tickets that the engineering
+agents then build.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/agent-activity-dark.png">
@@ -23,6 +25,10 @@ keep work moving without you, and a **product manager** agent keeps proposing wh
   tickets from your queue first, then the product manager's proposals, then hunt the code themselves.
 - **Product manager.** One agent per repo reviews the system on a schedule and files concrete proposals as
   GitHub issues.
+- **Peter, from idea to epic.** Talk an idea through with Peter, the PM. He vets it (build, refine or drop) and
+  writes the epic's requirements. A tech lead agent writes a spec from those requirements and the code. Once you
+  approve the spec, a delivery lead agent files the epic and its tickets, and engineering streams pick them up as
+  their dependencies merge.
 - **Agents never poll.** Watching PRs, checking Jira and GitHub, and collecting feedback are all scripts or plain
   server code. Agents get what they need in files.
 - **A configurable workflow.** Plan → Implement → Review → Fix findings → Validation → Create PR → Watch PR ⇄
@@ -40,6 +46,24 @@ worktree path with copy and open buttons.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/my-work-dark.png">
   <img alt="My Work tab: To Do queue with lane chips above the In-Progress streams, three of them Autopilot streams running in cloud sessions" src="docs/screenshots/my-work-light.png">
+</picture>
+
+### Peter (PM)
+Chat with Peter about an idea. He reads the code, asks the hard questions and gives a verdict card. The stepper shows
+where the idea stands and who has it next. The document panel holds the verdict, the requirements and the spec
+(both editable). From there you revise the spec with feedback, or approve it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/peter-dark.png">
+  <img alt="Peter tab: the ideas list, a chat with Peter ending in a Build it verdict, and the tech lead's spec waiting for approval" src="docs/screenshots/peter-light.png">
+</picture>
+
+Once the spec is approved, the epic and its tickets are filed in GitHub, Jira or as local tasks. The Epic & tickets
+tab tracks each ticket's engineering stream, its PR, and what it is waiting on.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/peter-epic-dark.png">
+  <img alt="An approved idea's Epic and tickets tab: Jira epic PAY-640 with a progress bar and five tickets, some merged, one in code review, one running" src="docs/screenshots/peter-epic-light.png">
 </picture>
 
 ### Autopilot
@@ -180,6 +204,28 @@ by side.
   code, docs, history and the work already planned, then files up to 5 proposals as GitHub issues labelled
   `ama-proposal` plus `bug`, `performance` or `feature`. Each proposal has a problem, a proposal, acceptance criteria
   and a priority.
+
+### Peter: idea → requirements → spec → epic → engineering
+1. **Chat and vet.** Each idea is a conversation with Peter, one resumed Claude session. He grounds himself in a
+   fresh read-only checkout of the repo's default branch. **Vet this idea** asks for a decision. Peter's verdict is a
+   structured block (`build` / `refine` / `drop`, confidence, risks, open questions) that the dashboard renders as a
+   card.
+2. **Requirements.** Peter writes the epic's product requirements: problem, goals, non-goals, users, numbered
+   testable requirements, UX, success metrics and risks. You can edit them.
+3. **Spec.** A tech lead agent explores the codebase and writes a technical spec: current state with file paths,
+   proposed design, changes by area, testing, rollout and risks. Revise it with feedback (the same session revises
+   it) or edit it by hand.
+4. **Approve.** A delivery lead agent breaks the spec into small, independently mergeable tickets with lanes and
+   dependencies, as JSON. Plain server code then files the epic and tickets. On **GitHub** that means an `epic`
+   issue with a task list, plus tickets labelled `ama-epic` and their lane. On **Jira** it means an Epic with
+   Bug/Story/Task children. Otherwise they become **local tasks**.
+5. **Engineering.** Every minute the server claims tickets whose dependencies are merged, up to the idea's
+   *tickets in flight* setting. Each becomes a normal stream in its own worktree on your runtime (cloud by default).
+   Autopilot lanes leave epic tickets alone. The idea is marked shipped when every ticket is merged or done.
+
+The three advisors run on this machine with `--disallowedTools Edit Write NotebookEdit`, because their replies have
+to come back into the dashboard. They never change code. They use the product manager's model from Autopilot
+settings.
 
 ### Agents never poll
 Everything that polls or fetches from Jira and GitHub is a script or server code:

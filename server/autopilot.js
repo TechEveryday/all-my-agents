@@ -14,6 +14,7 @@ import { createCloudSession } from './cloud.js';
 import { listTodos, claim, createHuntStream, classifyLane, NeedsRepoError } from './todos.js';
 import { isActive, excludeWorkDir, FINISHED } from './workflow.js';
 import { chiefOfStaffBrief } from './cloudflow.js';
+import { epicTicketRefs } from './ideas.js';
 
 export const PROPOSAL_LABEL = 'ama-proposal';
 const LANE_LABEL = { bugs: 'bug', performance: 'performance', features: 'feature' };
@@ -71,9 +72,10 @@ async function queueFor(lane) {
   const claimed = new Set(state.streams.flatMap((s) => [s.ticket.id, s.ticket.url].filter(Boolean)));
   const proposals = (await Promise.all(state.autopilot.repos.map(proposalsFor))).flat();
   const skip = runs().skipItems || {};
+  const epic = epicTicketRefs();
   // Human-filed tickets first, then the product manager's proposals.
   return [...items, ...proposals].filter(
-    (i) => i.lane === lane && !skip[i.id] && !claimed.has(i.id) && !claimed.has(i.url) && (i.type === 'other' || !i.assignee),
+    (i) => i.lane === lane && !skip[i.id] && !epic.has(i.url) && !epic.has(i.id) && !claimed.has(i.id) && !claimed.has(i.url) && (i.type === 'other' || !i.assignee),
   );
 }
 
