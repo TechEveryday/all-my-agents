@@ -155,6 +155,11 @@ npm start          # production build + server
 
 The server binds to `127.0.0.1` only, because it holds your tokens and starts agents for you.
 
+**Windows:** install [Git for Windows](https://git-scm.com/download/win). Its Git Bash runs the workflow scripts.
+The app finds `claude.exe` (or an npm-installed `claude.cmd`) through Windows itself, so it doesn't matter whether
+you start it from PowerShell, cmd or Git Bash. A `/c/Users/...` path saved by an older version is converted
+automatically.
+
 ## Configure
 
 1. **Settings › Workplace**: choose your repos folder (where your projects are cloned) and a worktrees folder (both
