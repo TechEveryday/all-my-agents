@@ -18,6 +18,7 @@ import { suggestedCommand, launchApp, stopApp, stopAllApps, resetApps } from './
 import { listTodos, addOther, removeOther, claim, fixPullRequest, autoPickup, resumeAfterRestart } from './todos.js';
 import { pollCloud } from './cloudflow.js';
 import { tick as autopilotTick, autopilotStatus, updateAutopilot, runProductManager } from './autopilot.js';
+import * as ideas from './ideas.js';
 
 const PORT = Number(process.env.PORT || 4317);
 const DEV = process.argv.includes('--dev');
@@ -268,6 +269,31 @@ app.post('/api/autopilot/pm/run', route((req) => {
   return { ok: true };
 }));
 
+// ---- ideas: Peter (PM) → requirements → spec → epic & tickets → engineering ----
+const bg = (p) => { p.catch((err) => console.error('[ideas]', err.message)); return { ok: true }; };
+app.get('/api/ideas', route(() => ({ ideas: ideas.listIdeas() })));
+app.post('/api/ideas', route((req) => ideas.createIdea(req.body)));
+app.get('/api/ideas/:id', route((req) => ideas.ideaDetail(req.params.id)));
+app.put('/api/ideas/:id', route((req) => ideas.editIdea(req.params.id, req.body)));
+app.delete('/api/ideas/:id', route((req) => ideas.removeIdea(req.params.id)));
+app.post('/api/ideas/:id/chat', route((req) => {
+  if (!req.body.text?.trim()) throw Object.assign(new Error('Message is empty'), { status: 400 });
+  return bg(ideas.chat(req.params.id, req.body.text.trim()));
+}));
+app.post('/api/ideas/:id/vet', route((req) => bg(ideas.vet(req.params.id))));
+app.post('/api/ideas/:id/requirements', route((req) => bg(ideas.writeRequirements(req.params.id))));
+app.post('/api/ideas/:id/spec', route((req) => {
+  if (!ideas.getIdea(req.params.id)?.requirements?.trim()) throw Object.assign(new Error('Write the requirements first'), { status: 400 });
+  return bg(ideas.writeSpec(req.params.id, req.body?.feedback?.trim()));
+}));
+app.post('/api/ideas/:id/approve', route((req) => {
+  const idea = ideas.getIdea(req.params.id);
+  if (!idea?.spec?.trim()) throw Object.assign(new Error('There is no spec to approve'), { status: 400 });
+  if (idea.epic) throw Object.assign(new Error('The epic was already created'), { status: 409 });
+  return bg(ideas.approveSpec(req.params.id));
+}));
+app.post('/api/ideas/:id/stop', route((req) => ({ killed: ideas.stopIdea(req.params.id) })));
+
 // ---- pull requests ----------------------------------------------------------
 app.get('/api/prs', route(() => github.listPullRequests()));
 app.post('/api/prs/approve', route((req) => github.approvePullRequest(req.body.repo, req.body.number).then(() => ({ ok: true }))));
@@ -297,6 +323,7 @@ if (DEV) {
 
 // ---- background loops -------------------------------------------------------
 resumeAfterRestart();
+ideas.resetAfterRestart();
 resetApps();
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopAllApps(); process.exit(0); });
 if (!state.harnesses.claude.detectedPath) {
@@ -312,6 +339,8 @@ setInterval(() => autoPickup().catch((err) => console.error('[auto-pickup]', err
 setInterval(() => pollCloud().catch((err) => console.error('[cloud]', err.message)), 90 * 1000);
 setTimeout(() => autopilotTick().catch(() => {}), 20 * 1000);
 setInterval(() => autopilotTick().catch((err) => console.error('[autopilot]', err.message)), 60 * 1000);
+// Epics being built: claim tickets whose dependencies have merged.
+setInterval(() => ideas.buildTick().catch((err) => console.error('[epics]', err.message)), 60 * 1000);
 
 app.listen(PORT, '127.0.0.1', () => {
   console.log(`All My Agents running at http://localhost:${PORT}${DEV ? ' (dev)' : ''}`);

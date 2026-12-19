@@ -20,6 +20,7 @@ export default function Streams({ streams, steps = [], loading, error, onOpen, o
             <span className="key-link plain">{s.ticket.key}</span>
             <span className="summary">{s.ticket.summary}</span>
             <LaneChip lane={s.lane} autopilot={s.autopilot} />
+            {s.epic && <span className="lane-chip epic-chip" title={`Part of epic ${s.epic.key || ''} ${s.epic.title || ''}`}>epic{s.epic.key ? ` ${s.epic.key}` : ''}</span>}
           </div>
           <div className="branch">
             <BranchIcon /> <span>{s.branch}</span>

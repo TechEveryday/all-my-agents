@@ -157,3 +157,21 @@ export async function approvePullRequest(repo, number) {
 export async function mergePullRequest(repo, number, method = 'squash') {
   return gh(`/repos/${repo}/pulls/${number}/merge`, { method: 'PUT', body: { merge_method: method } });
 }
+
+/** Create a label if it doesn't exist yet (422 = already there). */
+export async function ensureLabel(repo, name, color = 'ededed') {
+  try {
+    await gh(`/repos/${repo}/labels`, { method: 'POST', body: { name, color } });
+  } catch (err) {
+    if (!/422/.test(err.message)) throw err;
+  }
+}
+
+export async function createIssue(repo, { title, body, labels = [] }) {
+  const issue = await gh(`/repos/${repo}/issues`, { method: 'POST', body: { title, body, labels } });
+  return { key: `#${issue.number}`, number: issue.number, url: issue.html_url };
+}
+
+export async function updateIssueBody(repo, number, body) {
+  return gh(`/repos/${repo}/issues/${number}`, { method: 'PATCH', body: { body } });
+}

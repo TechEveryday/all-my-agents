@@ -114,3 +114,27 @@ export async function createWorktree({ repoPath, worktreesRoot, branch, dirName,
 export async function removeWorktree(repoPath, worktreePath) {
   return git(repoPath, ['worktree', 'remove', '--force', worktreePath]);
 }
+
+/**
+ * A read-only checkout of the repo's latest default branch, for agents that
+ * read the code but never commit (product manager, Peter, tech lead).
+ * Reset to origin/<base> each time it is prepared.
+ */
+export async function readOnlyWorktree({ repoPath, worktreesRoot, name }) {
+  const base = await defaultBranch(repoPath);
+  await git(repoPath, ['fetch', 'origin', '--prune'], { timeout: 180000 });
+  const wt = path.join(expandHome(worktreesRoot), path.basename(repoPath), `_${name}`);
+  const branch = `ama-${name}`;
+  if (!fs.existsSync(wt)) {
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    await git(repoPath, ['worktree', 'prune']); // the folder may have been deleted by hand
+    const add = await git(repoPath, ['worktree', 'add', '-B', branch, wt, `origin/${base}`]);
+    if (!add.ok) throw new Error(`git worktree add failed: ${add.stderr.trim()}`);
+  } else {
+    await git(wt, ['reset', '--hard']);
+    await git(wt, ['clean', '-fd']);
+    const co = await git(wt, ['checkout', '-B', branch, `origin/${base}`]);
+    if (!co.ok) throw new Error(`Could not refresh ${wt}: ${co.stderr.trim()}`);
+  }
+  return { wt, base };
+}
