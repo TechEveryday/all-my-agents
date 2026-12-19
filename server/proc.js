@@ -2,6 +2,7 @@
 // the header's stop button can kill them all at once.
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { EventEmitter } from 'node:events';
 import path from 'node:path';
 
 const running = new Map(); // child -> { streamId }
@@ -143,7 +144,8 @@ export function killChild(child) {
 function kill(child) {
   const meta = running.get(child);
   if (meta) meta.killed = true;
-  killTree(child);
+  if (typeof child.kill === 'function' && !(child instanceof EventEmitter)) child.kill(); // a terminal handle
+  else killTree(child);
 }
 
 /** Kill a child and everything it started. */
@@ -174,4 +176,76 @@ export function killAll() {
 export function isStreamBusy(streamId) {
   for (const meta of running.values()) if (meta.streamId === streamId) return true;
   return false;
+}
+
+// ---- Pseudo-terminal: for CLI commands that refuse to run without an interactive terminal ----
+let ptyModule; // undefined: not tried yet; null: unavailable
+async function loadPty() {
+  if (ptyModule === undefined) {
+    try { ptyModule = (await import('node-pty')).default; } catch { ptyModule = null; }
+  }
+  return ptyModule;
+}
+
+const shQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+
+/**
+ * Run a command inside a hidden pseudo-terminal, so it sees an interactive terminal. Uses node-pty
+ * (prebuilt for Windows and macOS), or `script` on Linux and macOS when node-pty is missing.
+ * Raw terminal output goes to onData; onSpawn gets { pid, write(text) }. Resolves { code, killed, error }.
+ */
+export async function runInTerminal(cmd, args, { cwd, env, streamId, onData, onSpawn, cols = 220, rows = 50 } = {}) {
+  ({ cmd, args } = resolveCommand(cmd, args));
+  const fullEnv = { ...process.env, ...env, TERM: process.env.TERM || 'xterm-256color' };
+  for (const k of Object.keys(fullEnv)) if (fullEnv[k] === undefined) delete fullEnv[k];
+  const pty = await loadPty();
+  if (pty) {
+    return new Promise((resolve) => {
+      let p;
+      try {
+        p = pty.spawn(cmd, args, { name: 'xterm-256color', cols, rows, cwd, env: fullEnv });
+      } catch (err) {
+        resolve({ code: 127, killed: false, error: err.message });
+        return;
+      }
+      const handle = { pid: p.pid, write: (t) => p.write(t), kill: () => { killTree({ pid: p.pid, kill: () => {} }); try { p.kill(); } catch { /* gone */ } } };
+      running.set(handle, { streamId });
+      onSpawn?.(handle);
+      p.onData((d) => onData?.(d));
+      p.onExit(({ exitCode }) => {
+        const killed = Boolean(running.get(handle)?.killed);
+        running.delete(handle);
+        resolve({ code: exitCode ?? 1, killed });
+      });
+    });
+  }
+  if (IS_WIN) {
+    return { code: 127, killed: false, error: 'This step needs a terminal emulator library (node-pty) that is not installed. Run `npm install` in the all-my-agents folder, then restart the dashboard.' };
+  }
+  // `script` gives the command a real terminal; its own stdout is a pipe we can read.
+  const line = [cmd, ...args].map(shQuote).join(' ');
+  const scriptArgs = process.platform === 'darwin' ? ['-q', '/dev/null', cmd, ...args] : ['-qfec', line, '/dev/null'];
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn('script', scriptArgs, { cwd, env: { ...fullEnv, COLUMNS: String(cols), LINES: String(rows) }, detached: true });
+    } catch (err) {
+      resolve({ code: 127, killed: false, error: err.message });
+      return;
+    }
+    const handle = { pid: child.pid, write: (t) => child.stdin.write(t), kill: () => killTree(child) };
+    running.set(handle, { streamId });
+    onSpawn?.(handle);
+    child.stdout.on('data', (d) => onData?.(d.toString()));
+    child.stderr.on('data', (d) => onData?.(d.toString()));
+    child.on('error', (err) => {
+      running.delete(handle);
+      resolve({ code: 127, killed: false, error: err.message });
+    });
+    child.on('close', (code, signal) => {
+      const killed = Boolean(running.get(handle)?.killed) || Boolean(signal);
+      running.delete(handle);
+      resolve({ code: code ?? 1, killed });
+    });
+  });
 }

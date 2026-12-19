@@ -145,7 +145,9 @@ Screenshots use demo data. Regenerate them with `npm run screenshots`. It needs 
 
 Requires Node 20+ (`nvm use`), git, and the [`gh` CLI](https://cli.github.com/) (used by the PR scripts). For cloud
 sessions you also need the [Claude Code](https://code.claude.com) CLI signed in with a claude.ai account
-(`claude auth login`), and the Claude GitHub app installed on your repos.
+(`claude auth login`), and the Claude GitHub app installed on your repos. Run `claude` once in each local repo
+you add and answer "Yes, I trust this folder": the dashboard starts cloud sessions from there and can't answer that
+prompt for you.
 
 ```bash
 npm install
@@ -199,7 +201,9 @@ automatically.
   unpushed work is kept and flagged instead. The branch always stays.
 
 ### Cloud sessions (default runtime)
-- The stream's branch is pushed, and `claude --cloud` starts one cloud session from it. That session is the
+- The stream's branch is pushed, and `claude --cloud "<brief>" --on-branch <branch>` starts one cloud session from
+  your local repo. The CLI only creates sessions in an interactive terminal, so the dashboard runs it in a hidden
+  one (`node-pty`, installed by `npm install`), reads the session link, and closes it. That session is the
   stream's **chief of staff**. Its brief holds the ticket, which is fetched by a script first, and the Plan through
   Validation steps with your skills. It runs them itself, delegates to parallel subagents, and pushes to the branch.
 - When it's finished it pushes an empty `[ama:done] <title>` commit (`[ama:nothing] <reason>` when a hunt finds

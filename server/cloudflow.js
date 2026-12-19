@@ -102,9 +102,10 @@ async function syncWorktree(s) {
 
 async function startSession(s, prompt, title) {
   log(s.id, { kind: 'prompt', step: 'Cloud agent', model: s.model, text: prompt });
-  log(s.id, { kind: 'system', step: 'Cloud agent', text: `$ claude --cloud … (${s.branch})` });
+  log(s.id, { kind: 'system', step: 'Cloud agent', text: `$ claude --cloud … --on-branch ${s.branch}` });
   const res = await createCloudSession({
     cwd: s.worktreePath,
+    branch: s.branch,
     prompt,
     title,
     modelValue: step('implement')?.model || s.model,
