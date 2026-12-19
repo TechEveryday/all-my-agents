@@ -85,6 +85,36 @@ The server binds to `127.0.0.1` only. It holds your tokens and runs agents on yo
 
 ## How it works
 
+### Cloud sessions (default)
+With **Settings › Run agents in › Cloud sessions**, each stream's agent runs as a Claude Code cloud session
+(`claude --cloud`), not on your machine. Needs `claude auth login` with a claude.ai account and the Claude GitHub
+app on the repo.
+
+- The stream still gets its own branch and worktree here. The branch is pushed, and the cloud session clones it.
+- The session is the stream's **chief of staff**: it gets one brief with the ticket and the Workflow steps
+  (Plan → Implement → Review → Fix findings → Validation, with your skills), runs them itself, delegates to as many
+  parallel subagents as it needs (each one that edits code in its own git worktree), and pushes to the branch.
+- It signals it is finished with an empty `[ama:done] <title>` commit (`[ama:nothing] <reason>` when a hunt finds
+  nothing). The dashboard notices with `git ls-remote` every 90s. No agent polls.
+- Scripts then run locally: Create PR, Watch PR, and `fetch-pr-feedback.sh`. Feedback is queued into the same cloud
+  session (`claude -p --cloud <id>`), and the loop repeats until the PR is green.
+- Agent Activity shows a link to the session, and its prompt box queues messages into it.
+
+### Autopilot
+The **Autopilot** tab keeps work going in parallel without you claiming tickets:
+
+- **Three lanes: Bugs, Performance and Features.** Each keeps its target number of streams working (1 by default),
+  under a global cap on parallel streams (6). Streams in code review don't count. A lane claims matching tickets first:
+  Jira bug types and GitHub labels decide the lane. Then it takes the product manager's proposals. With an empty
+  queue it **hunts**: it starts a stream whose agent finds one real bug, measurable optimization, or small feature in
+  the repo, then carries it through the workflow.
+- **Product manager**: one agent per Autopilot repo, run every N hours in its own worktree. It reviews the
+  system and files concrete proposals as GitHub issues labelled `ama-proposal` plus `bug` / `performance` /
+  `feature`. The lanes pick these up.
+- Every task, whether claimed, hunted or a PR fix, gets its own branch and worktree.
+
+### Workflow
+
 - **Claim** assigns the ticket to you (Jira or GitHub), fetches the repo, creates
   `<branch prefix><key>-<summary>` off `origin/<default>`, adds a worktree under
   `<worktrees>/<repo>/<key>`, pushes the branch, and starts the **Workflow**.

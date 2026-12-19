@@ -64,6 +64,8 @@ export async function listIssues(repo, { labels } = {}) {
       number: i.number,
       summary: i.title,
       assignee: i.assignees?.map((a) => a.login).join(', ') || '',
+      labels: (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name)),
+      description: (i.body || '').slice(0, 4000),
       url: i.html_url,
     }));
 }

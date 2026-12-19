@@ -19,6 +19,7 @@ export default function Streams({ streams, steps = [], loading, error, onOpen, o
           <div className="ticket-cell">
             <span className="key-link plain">{s.ticket.key}</span>
             <span className="summary">{s.ticket.summary}</span>
+            <LaneChip lane={s.lane} autopilot={s.autopilot} />
           </div>
           <div className="branch">
             <BranchIcon /> <span>{s.branch}</span>
@@ -34,6 +35,11 @@ export default function Streams({ streams, steps = [], loading, error, onOpen, o
         </td>
         <td>
           <span className="stage">{s.stage}</span>
+          {s.cloud?.url && (
+            <a className="muted small pr-link" href={s.cloud.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title="Open the cloud session">
+              ☁ session
+            </a>
+          )}
           {s.pr && (
             <a className="muted small pr-link" href={s.pr.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
               PR #{s.pr.number}
@@ -98,6 +104,17 @@ export default function Streams({ streams, steps = [], loading, error, onOpen, o
         {!streams.length && !loading && <Empty>Claim a ticket to start a stream. Click a stream to open its Agent Activity.</Empty>}
       </div>
     </section>
+  );
+}
+
+const LANE_LABELS = { bugs: 'Bug', performance: 'Perf', features: 'Feature' };
+
+export function LaneChip({ lane, autopilot }) {
+  if (!lane) return null;
+  return (
+    <span className={`lane-chip lane-${lane}`} title={autopilot ? `Autopilot · ${lane} lane` : `${lane} lane`}>
+      {LANE_LABELS[lane] || lane}{autopilot ? ' · auto' : ''}
+    </span>
   );
 }
 

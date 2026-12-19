@@ -42,6 +42,23 @@ export function normalizeStep(step) {
   return out;
 }
 
+export const LANES = {
+  bugs: { label: 'Bugs', keyPrefix: 'BUG', noun: 'bug' },
+  performance: { label: 'Performance', keyPrefix: 'PERF', noun: 'performance improvement' },
+  features: { label: 'Features', keyPrefix: 'FEAT', noun: 'feature' },
+};
+
+function defaultAutopilot() {
+  return {
+    enabled: false,
+    repos: [], // repo folder names under the repos folder that hunts and the product manager work on
+    maxParallel: 6, // cap on streams actively working (not in code review), across lanes
+    lanes: Object.fromEntries(Object.keys(LANES).map((id) => [id, { enabled: true, target: 1, hunt: true }])),
+    pm: { enabled: true, intervalHours: 12, maxProposals: 5, model: 'claude:opus', effort: 'high' },
+    runs: {}, // bookkeeping: hunt cooldowns, last spawn per lane, PM runs per repo
+  };
+}
+
 function defaults() {
   return {
     settings: {
@@ -55,7 +72,13 @@ function defaults() {
       mergeMethod: 'squash',
       maxFeedbackLoops: 3,
       defaultModel: 'claude:opus',
+      // 'cloud': each ticket's agent runs as a Claude Code cloud session (claude --cloud);
+      // 'local': agents run headless on this machine, step by step.
+      agentRuntime: 'cloud',
+      cloudTimeoutHours: 6,
+      chiefOfStaff: true,
     },
+    autopilot: defaultAutopilot(),
     harnesses: {
       claude: { enabled: true, path: '', customModels: [] },
       cursor: { enabled: true, path: '', customModels: [] },
@@ -84,6 +107,13 @@ function load() {
       harnesses: { ...base.harnesses, ...saved.harnesses },
       skills: { ...base.skills, ...saved.skills },
       tabNames: { ...base.tabNames, ...saved.tabNames },
+      autopilot: {
+        ...base.autopilot,
+        ...saved.autopilot,
+        lanes: Object.fromEntries(Object.keys(LANES).map((id) => [id, { ...base.autopilot.lanes[id], ...saved.autopilot?.lanes?.[id] }])),
+        pm: { ...base.autopilot.pm, ...saved.autopilot?.pm },
+        runs: { ...saved.autopilot?.runs },
+      },
       workflow: {
         ...base.workflow,
         ...saved.workflow,

@@ -75,6 +75,13 @@ function Workplace({ tick, onSaved }) {
             </span>
           </label>
           <label className="check">
+            <input type="checkbox" checked={s.chiefOfStaff !== false} onChange={(e) => save({ chiefOfStaff: e.target.checked })} />
+            <span>
+              <strong>Agents act as chief of staff</strong>
+              <span className="muted small">Each stream's agent owns the task and delegates to as many parallel subagents as it needs, each one that edits code in its own git worktree.</span>
+            </span>
+          </label>
+          <label className="check">
             <input type="checkbox" checked={s.deleteWorktreeOnDone !== false} onChange={(e) => save({ deleteWorktreeOnDone: e.target.checked })} />
             <span>
               <strong>Delete worktrees when tickets are done</strong>
@@ -111,6 +118,17 @@ function Workplace({ tick, onSaved }) {
               <option value="bypassPermissions">Bypass all permission checks</option>
             </select>
           </Field>
+          <Field label="Run agents in" hint={s.agentRuntime === 'local' ? 'Agents run headless on this machine, one workflow step at a time.' : 'Each ticket gets one Claude Code cloud session (claude --cloud) that runs the workflow; scripts here open, watch and feed back on the PR. Needs `claude auth login` with a claude.ai account and the Claude GitHub app on the repo.'}>
+            <select value={s.agentRuntime || 'cloud'} onChange={(e) => save({ agentRuntime: e.target.value })}>
+              <option value="cloud">Cloud sessions (recommended)</option>
+              <option value="local">This machine</option>
+            </select>
+          </Field>
+          {s.agentRuntime !== 'local' && (
+            <Field label="Cloud session timeout (hours)" hint="Flag a stream when its cloud session hasn't pushed its final [ama:done] commit after this long">
+              <input type="number" min={1} value={s.cloudTimeoutHours} onChange={(e) => setS({ ...s, cloudTimeoutHours: e.target.value })} onBlur={() => save({ cloudTimeoutHours: Number(s.cloudTimeoutHours) || 6 })} />
+            </Field>
+          )}
           <Field label="Merge method">
             <select value={s.mergeMethod} onChange={(e) => save({ mergeMethod: e.target.value })}>
               <option value="squash">Squash</option>

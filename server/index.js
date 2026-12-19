@@ -16,6 +16,8 @@ import * as github from './github.js';
 import { runWorkflow, stopStream, promptStream, isActive, pollStreams, finishStream, cleanupWorktree, FINISHED, advanceTo, setStepSkipped } from './workflow.js';
 import { suggestedCommand, launchApp, stopApp, stopAllApps, resetApps } from './launch.js';
 import { listTodos, addOther, removeOther, claim, fixPullRequest, autoPickup, resumeAfterRestart } from './todos.js';
+import { pollCloud } from './cloudflow.js';
+import { tick as autopilotTick, autopilotStatus, updateAutopilot, runProductManager } from './autopilot.js';
 
 const PORT = Number(process.env.PORT || 4317);
 const DEV = process.argv.includes('--dev');
@@ -96,7 +98,9 @@ app.get('/api/streams/:id/activity', route((req) => ({ activity: readActivity(re
 app.post('/api/streams/:id/prompt', route((req) => {
   const { text, model } = req.body;
   if (!text?.trim()) throw Object.assign(new Error('Prompt is empty'), { status: 400 });
-  if (isActive(req.params.id)) throw Object.assign(new Error('An agent is already running for this stream. Stop it first.'), { status: 409 });
+  const target = getStream(req.params.id);
+  const cloud = target?.runtime === 'cloud' || (target?.kind === 'pm' && target.cloud?.sessionId);
+  if (!cloud && isActive(req.params.id)) throw Object.assign(new Error('An agent is already running for this stream. Stop it first.'), { status: 409 });
   promptStream(req.params.id, text.trim(), model).catch((err) => appendActivity(req.params.id, { kind: 'error', text: err.message }));
   return { ok: true };
 }));
@@ -180,7 +184,7 @@ app.get('/api/scripts', route(() => ({
 // ---- settings ---------------------------------------------------------------
 app.get('/api/settings', route(() => state.settings));
 app.put('/api/settings', route((req) => {
-  const allowed = ['reposRoot', 'worktreesRoot', 'branchPrefix', 'autoPickup', 'deleteWorktreeOnDone', 'notifyAttention', 'permissionMode', 'mergeMethod', 'maxFeedbackLoops', 'defaultModel'];
+  const allowed = ['reposRoot', 'worktreesRoot', 'branchPrefix', 'autoPickup', 'deleteWorktreeOnDone', 'notifyAttention', 'permissionMode', 'mergeMethod', 'maxFeedbackLoops', 'defaultModel', 'agentRuntime', 'cloudTimeoutHours', 'chiefOfStaff'];
   Object.assign(state.settings, pick(req.body, allowed));
   save();
   return state.settings;
@@ -251,6 +255,19 @@ app.put('/api/skills', route((req) => {
   return { skills: discoverSkills() };
 }));
 
+// ---- autopilot --------------------------------------------------------------
+app.get('/api/autopilot', route(() => autopilotStatus()));
+app.put('/api/autopilot', route(async (req) => {
+  updateAutopilot(req.body);
+  autopilotTick().catch(() => {});
+  return autopilotStatus();
+}));
+app.post('/api/autopilot/pm/run', route((req) => {
+  if (!state.autopilot.repos.includes(req.body.repo)) throw Object.assign(new Error('Add this repo to Autopilot first'), { status: 400 });
+  runProductManager(req.body.repo).catch(() => {});
+  return { ok: true };
+}));
+
 // ---- pull requests ----------------------------------------------------------
 app.get('/api/prs', route(() => github.listPullRequests()));
 app.post('/api/prs/approve', route((req) => github.approvePullRequest(req.body.repo, req.body.number).then(() => ({ ok: true }))));
@@ -291,6 +308,10 @@ if (!state.harnesses.claude.detectedPath) {
 setTimeout(() => pollStreams().catch(() => {}), 15 * 1000);
 setInterval(() => pollStreams().catch(() => {}), 3 * 60 * 1000);
 setInterval(() => autoPickup().catch((err) => console.error('[auto-pickup]', err.message)), 60 * 1000);
+// Cloud streams: look for the [ama:done] commit on each waiting branch (git ls-remote, no agent).
+setInterval(() => pollCloud().catch((err) => console.error('[cloud]', err.message)), 90 * 1000);
+setTimeout(() => autopilotTick().catch(() => {}), 20 * 1000);
+setInterval(() => autopilotTick().catch((err) => console.error('[autopilot]', err.message)), 60 * 1000);
 
 app.listen(PORT, '127.0.0.1', () => {
   console.log(`All My Agents running at http://localhost:${PORT}${DEV ? ' (dev)' : ''}`);

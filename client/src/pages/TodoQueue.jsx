@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LaneChip } from './Streams.jsx';
 import { api, useApi, useEvent } from '../api.js';
 import { toast } from '../App.jsx';
 import { Empty, Field, Modal, Spinner, Tabs } from '../components/ui.jsx';
@@ -146,6 +147,7 @@ export default function TodoQueue({ tick, onClaimed }) {
                 </td>
                 <td className="summary">
                   {i.summary}
+                  <LaneChip lane={i.lane} autopilot={i.proposal} />
                   {i.status && <span className="muted small"> · {i.status}</span>}
                 </td>
                 <td className="col-assignee">

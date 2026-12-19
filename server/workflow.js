@@ -12,12 +12,13 @@ import * as github from './github.js';
 import * as jira from './jira.js';
 import { stopApp } from './launch.js';
 import { discoverSkills } from './skills.js';
+import { runCloud, isCloudActive, messageFromUser, cloudPhaseFor, chiefOfStaffBrief, huntInstructions, markHuntEmpty } from './cloudflow.js';
 
 export const WORK_DIR = '.all-my-agents'; // per-worktree scratch dir (git-excluded)
 const active = new Set();
 const finishLater = new Set();
 
-export const isActive = (id) => active.has(id) || isStreamBusy(id);
+export const isActive = (id) => active.has(id) || isStreamBusy(id) || isCloudActive(id);
 
 function log(streamId, entry) {
   return appendActivity(streamId, entry);
@@ -44,15 +45,20 @@ function context(s) {
   return lines.filter(Boolean).join('\n');
 }
 
-function commitInstruction(s) {
+/** Context plus the chief-of-staff brief, for every agent step except the independent reviewers. */
+function agentContext(s, stepId) {
+  return stepId === 'review' || state.settings.chiefOfStaff === false ? context(s) : `${context(s)}\n\n${chiefOfStaffBrief()}`;
+}
+
+export function commitInstruction(s) {
   const c = state.workflow.commit || {};
   if (c.runs === 'skill' && c.skill) return `When you commit, use the /${c.skill} skill.`;
   if (c.runs === 'script' && c.script) return `When you commit, stage your changes and run \`${resolveScript(c.script, s)}\` to create the commit.`;
   return `Commit your changes with clear, conventional commit messages that reference ${s.ticket.key}. Never commit files in ./${WORK_DIR}/.`;
 }
 
-const DEFAULT_PROMPTS = {
-  plan: () => `Create an implementation plan for this ticket. Read the ticket (see above), explore the relevant code, and write a concise step-by-step plan to ./${WORK_DIR}/PLAN.md: files to change, approach, tests to add, and risks. Do not change any code yet. Finish with a short summary of the plan.`,
+export const DEFAULT_PROMPTS = {
+  plan: () => `Create an implementation plan for this ticket. Read the ticket (above, and ./${WORK_DIR}/TICKET.md when it exists), explore the relevant code, and write a concise step-by-step plan to ./${WORK_DIR}/PLAN.md: files to change, approach, tests to add, and risks. Do not change any code yet. Finish with a short summary of the plan.`,
   implement: (s) => `Implement the plan in ./${WORK_DIR}/PLAN.md. Keep changes focused on the ticket, add or update tests, and follow the repo's conventions. ${commitInstruction(s)}`,
   review: (s, harness) => `Review the changes on this branch against origin/${s.base} (\`git diff origin/${s.base}...HEAD\`). Look for bugs, missing tests, security issues and risky changes. Write your findings as a numbered list (file:line, severity, explanation) to ./${WORK_DIR}/review-${harness}.md. Do not modify any code.`,
   fix: (s) => `Review findings for this branch are in ./${WORK_DIR}/review-*.md. For each finding, first decide whether it actually holds up by reading the code — reviewers can be wrong. Fix the findings that are valid, and record every finding with its verdict (fixed / dismissed + why) in ./${WORK_DIR}/FIXES.md. ${commitInstruction(s)}`,
@@ -94,7 +100,7 @@ function scriptEnv(s) {
   };
 }
 
-async function runScript(s, cmd, stepTitle) {
+export async function runScript(s, cmd, stepTitle) {
   const resolved = resolveScript(cmd, s);
   log(s.id, { kind: 'system', step: stepTitle, text: `$ ${resolved}` });
   const shell = process.env.SHELL || '/bin/zsh';
@@ -117,7 +123,7 @@ async function runScript(s, cmd, stepTitle) {
 
 function skillPrompt(skillName, s, step, harness) {
   const skill = discoverSkills().find((k) => k.name === skillName);
-  const ctx = context(s);
+  const ctx = agentContext(s, step.id);
   if (harness === 'claude') return `/${skillName} ${s.ticket.key}\n\n${ctx}\n\nStep: ${step.title} — ${step.description}`;
   const where = skill?.file ? ` (instructions: ${skill.file})` : '';
   return `Use the "${skillName}" skill${where} for this step.\n\n${ctx}\n\nStep: ${step.title} — ${step.description}`;
@@ -125,7 +131,7 @@ function skillPrompt(skillName, s, step, harness) {
 
 async function runAgentStep(s, step, modelValue, promptBuilder) {
   const { harness } = parseModel(modelValue);
-  const prompt = step.runs === 'skill' && step.skill ? skillPrompt(step.skill, s, step, harness) : `${context(s)}\n\n${promptBuilder(s, harness)}`;
+  const prompt = step.runs === 'skill' && step.skill ? skillPrompt(step.skill, s, step, harness) : `${agentContext(s, step.id)}\n\n${promptBuilder(s, harness)}`;
   log(s.id, { kind: 'prompt', step: step.title, model: modelValue, text: prompt });
   const sessionKey = harness;
   const result = await runAgent({
@@ -151,7 +157,7 @@ async function executeStep(s, step) {
   if (step.runs === 'script' && step.script) return runScript(s, step.script, step.title);
 
   // Collect what the agent needs from Jira/GitHub with a script, so the agent doesn't fetch it.
-  if (PREFETCH[step.id]) {
+  if (PREFETCH[step.id] && !(step.id === 'plan' && s.ticket.type === 'hunt')) {
     const pre = await runScript(s, PREFETCH[step.id], step.title);
     if (pre.killed) return pre;
     if (!pre.ok) {
@@ -171,18 +177,21 @@ async function executeStep(s, step) {
   return result;
 }
 
-async function detectPr(s) {
+export async function detectPr(s) {
   const v = await exec('gh', ['pr', 'view', s.branch, '--json', 'number,url'], { cwd: s.worktreePath });
   if (!v.ok) return null;
   try { return JSON.parse(v.stdout); } catch { return null; }
 }
 
-function notify(s, text) {
+export function notify(s, text) {
   bus.emit('notice', { streamId: s.id, title: `${s.ticket.key} needs attention`, text });
 }
 
 /** Drive a stream forward from its current step until it waits, fails or is stopped. */
 export async function runWorkflow(streamId) {
+  const first = getStream(streamId);
+  if (!first || first.kind === 'pm') return;
+  if (first.runtime === 'cloud') return runCloud(streamId);
   if (active.has(streamId)) return;
   active.add(streamId);
   updateStream(streamId, { stopRequested: false });
@@ -201,6 +210,16 @@ export async function runWorkflow(streamId) {
           finishLater.add(streamId);
         }
         break;
+      }
+
+      if (s.ticket.type === 'hunt' && !s.ticket.discovered) {
+        const found = await discoverLocally(s);
+        if (found === 'stop') break;
+        if (found === 'nothing') {
+          finishLater.add(streamId);
+          break;
+        }
+        continue;
       }
 
       const step = steps[s.stepIndex];
@@ -282,6 +301,47 @@ export async function runWorkflow(streamId) {
   }
 }
 
+/**
+ * Local runtime, autopilot hunts: before Plan, an agent picks the bug /
+ * optimization / feature to work on and writes it to TICKET.md.
+ */
+async function discoverLocally(s) {
+  const title = 'Discover';
+  updateStream(s.id, { stage: title, status: 'Running', statusDetail: '' });
+  log(s.id, { kind: 'step', step: title, text: `▶ ${title}` });
+  const prompt = [
+    agentContext(s, 'discover'),
+    huntInstructions(s).replace(/carry on with the workflow below for it\./, 'stop.'),
+    `When you have written ./${WORK_DIR}/TICKET.md, end your reply with one line: \`TITLE: <short title>\`. If you found nothing, end with \`NOTHING: <reason>\` instead (no commit needed).`,
+  ].join('\n\n');
+  log(s.id, { kind: 'prompt', step: title, model: s.model, text: prompt });
+  const plan = state.workflow.steps.find((x) => x.id === 'plan');
+  const result = await runAgent({
+    modelValue: plan?.model || s.model, effort: plan?.effort, prompt, cwd: s.worktreePath, streamId: s.id,
+    onActivity: (e) => log(s.id, { ...e, step: title }),
+  });
+  addCost(s.id, title, result.cost);
+  if (result.killed || getStream(s.id)?.stopRequested) return 'stop';
+  const text = result.text || '';
+  const nothing = text.match(/NOTHING:\s*(.*)/);
+  if (nothing) {
+    log(s.id, { kind: 'step', step: title, text: `Nothing worth a PR: ${nothing[1].trim()}` });
+    markHuntEmpty(s);
+    return 'nothing';
+  }
+  const t = text.match(/TITLE:\s*(.+)/);
+  const file = path.join(s.worktreePath, WORK_DIR, 'TICKET.md');
+  if (!result.ok || (!t && !fs.existsSync(file))) {
+    updateStream(s.id, { status: 'Needs attention', statusDetail: 'Discover failed' });
+    notify(s, 'Discover failed.');
+    return 'stop';
+  }
+  const summary = (t?.[1] || fs.readFileSync(file, 'utf8').split('\n')[0].replace(/^#+\s*/, '')).trim().slice(0, 120);
+  updateStream(s.id, { ticket: { ...s.ticket, summary, discovered: true } });
+  log(s.id, { kind: 'step', step: title, text: `✓ Found: ${summary}` });
+  return 'found';
+}
+
 export function stopStream(streamId) {
   updateStream(streamId, { stopRequested: true });
   return killStream(streamId);
@@ -291,6 +351,7 @@ export function stopStream(streamId) {
 export async function promptStream(streamId, text, modelValue) {
   const s = getStream(streamId);
   if (!s) throw new Error('Unknown stream');
+  if (s.runtime === 'cloud' || s.kind === 'pm' && s.cloud?.sessionId) return messageFromUser(streamId, text);
   if (isActive(streamId)) throw new Error('An agent is already running for this stream. Stop it first or wait.');
   const { harness } = parseModel(modelValue);
   const prev = { status: s.status, statusDetail: s.statusDetail };
@@ -404,7 +465,7 @@ async function ticketDone(s) {
 
 /** Background: notice merged PRs and tickets marked done elsewhere. */
 export async function pollStreams() {
-  for (const s of state.streams.filter((x) => !FINISHED.includes(x.status) && x.worktreePath)) {
+  for (const s of state.streams.filter((x) => x.kind !== 'pm' && !FINISHED.includes(x.status) && x.worktreePath)) {
     try {
       if (s.pr && s.ghRepo) {
         const pr = await github.getPullRequest(s.ghRepo, s.pr.number);
@@ -441,6 +502,17 @@ export async function advanceTo(streamId, stepId) {
   if (idx < 0) throw new Error(`Unknown step ${stepId}`);
   await stopAndWait(streamId);
   const steps = state.workflow.steps;
+  if (s.runtime === 'cloud') {
+    const phase = cloudPhaseFor(stepId);
+    if (phase !== 'start' && phase !== 'create-pr' && !s.pr) {
+      const pr = await detectPr(s);
+      if (pr) updateStream(streamId, { pr });
+    }
+    updateStream(streamId, { cloud: { ...s.cloud, phase }, feedbackLoops: 0, statusDetail: '' });
+    log(streamId, { kind: 'step', text: `⏭ Advanced to ${steps[idx].title} (manually)${phase === 'start' ? ': starting a new cloud session' : ''}` });
+    runWorkflow(streamId);
+    return;
+  }
   const patch = { stepIndex: idx, feedbackLoops: 0, forceFeedback: stepId === 'pr-feedback', statusDetail: '' };
   // Advancing past Create PR: pick up a PR that was opened by hand.
   if (!s.pr && idx > stepIdx('create-pr')) {
@@ -462,7 +534,7 @@ export async function setStepSkipped(streamId, stepId, skipped) {
   skipped ? set.add(stepId) : set.delete(stepId);
   updateStream(streamId, { skipSteps: [...set] });
   log(streamId, { kind: 'step', text: `${skipped ? 'Will skip' : 'Will run'} ${state.workflow.steps[idx].title} for this ticket` });
-  if (skipped && s.stepIndex === idx && isActive(streamId)) {
+  if (skipped && s.runtime !== 'cloud' && s.stepIndex === idx && isActive(streamId)) {
     await stopAndWait(streamId);
     updateStream(streamId, { stepIndex: idx + 1 });
     runWorkflow(streamId);
