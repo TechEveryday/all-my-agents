@@ -3,7 +3,7 @@ import { LaneChip } from './Streams.jsx';
 import { api, useApi, useEvent } from '../api.js';
 import { toast } from '../App.jsx';
 import { Empty, Field, Modal, Spinner, Tabs } from '../components/ui.jsx';
-import { ExternalIcon, FolderIcon, GearIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx';
+import { ExternalIcon, FolderIcon, GearIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx';
 import FolderInput, { parseGithubRepo } from '../components/FolderInput.jsx';
 
 export default function TodoQueue({ tick, onClaimed }) {
@@ -12,7 +12,7 @@ export default function TodoQueue({ tick, onClaimed }) {
   const repos = useApi('/repos', [tick]);
   const [tab, setTab] = useState('all');
   const [selected, setSelected] = useState(new Set());
-  const [modal, setModal] = useState(null); // 'sources' | 'add' | { needsRepo, ids }
+  const [modal, setModal] = useState(null); // 'sources' | 'add' | { edit: task } | { needsRepo, ids }
   const [claiming, setClaiming] = useState(new Set());
 
   useEvent('todos-changed', () => {
@@ -155,6 +155,11 @@ export default function TodoQueue({ tick, onClaimed }) {
                   {i.assignee ? <span className="muted">{i.assignee}</span> : <span className="pill pill-green">Unassigned</span>}
                 </td>
                 <td className="col-action" onClick={(e) => e.stopPropagation()}>
+                  {i.type === 'other' && (
+                    <button className="icon-btn sm" onClick={() => setModal({ edit: i })} title={`Edit ${i.key}`} aria-label={`Edit ${i.key}`}>
+                      <PencilIcon width={15} height={15} />
+                    </button>
+                  )}
                   <button className="btn sm primary-soft" disabled={claiming.has(i.id)} onClick={() => claim([i.id])}>
                     {claiming.has(i.id) ? <Spinner /> : 'Claim'}
                   </button>
@@ -190,12 +195,23 @@ export default function TodoQueue({ tick, onClaimed }) {
         />
       )}
       {modal === 'add' && (
-        <AddOtherModal
+        <OtherTaskModal
           repos={repos.data?.repos || []}
           onClose={() => setModal(null)}
-          onAdded={() => {
+          onSaved={() => {
             todos.reload();
             setTab('other');
+            setModal(null);
+          }}
+        />
+      )}
+      {modal?.edit && (
+        <OtherTaskModal
+          task={modal.edit}
+          repos={repos.data?.repos || []}
+          onClose={() => setModal(null)}
+          onSaved={() => {
+            todos.reload();
             setModal(null);
           }}
         />
@@ -330,30 +346,44 @@ function SourcesModal({ sources, jiraConfigured, repos, onClose, onSaved }) {
   );
 }
 
-function AddOtherModal({ repos, onClose, onAdded }) {
-  const [form, setForm] = useState({ summary: '', description: '', repo: '' });
+/** Add a task to Other, or edit one (`task`) that's still in the queue. */
+function OtherTaskModal({ task, repos, onClose, onSaved }) {
+  const editing = Boolean(task);
+  const [form, setForm] = useState({ summary: task?.summary || '', description: task?.description || '', repo: task?.repo || '' });
+  const [saving, setSaving] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
+    if (!form.summary.trim() || saving) return;
+    setSaving(true);
     try {
-      await api('/todos/other', { method: 'POST', body: form });
-      toast('Added to Other', 'success');
-      onAdded();
+      if (editing) {
+        await api(`/todos/other/${encodeURIComponent(task.id)}`, { method: 'PATCH', body: form });
+        toast(`Saved ${task.key}`, 'success');
+      } else {
+        await api('/todos/other', { method: 'POST', body: form });
+        toast('Added to Other', 'success');
+      }
+      onSaved();
     } catch (err) {
       toast(err.message, 'error');
+    } finally {
+      setSaving(false);
     }
   };
   return (
     <Modal
-      title="Add a task"
+      title={editing ? `Edit ${task.key}` : 'Add a task'}
       onClose={onClose}
       footer={
         <>
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" form="add-other" type="submit" disabled={!form.summary.trim()}>Add</button>
+          <button className="btn primary" form="other-task" type="submit" disabled={!form.summary.trim() || saving}>
+            {editing ? (saving ? 'Saving…' : 'Save') : 'Add'}
+          </button>
         </>
       }
     >
-      <form id="add-other" onSubmit={submit} className="stack-sm">
+      <form id="other-task" onSubmit={submit} className="stack-sm">
         <Field label="Summary">
           <input autoFocus value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} placeholder="What needs to get done?" />
         </Field>
@@ -363,6 +393,7 @@ function AddOtherModal({ repos, onClose, onAdded }) {
         <Field label="Repository (optional)" hint="Needed only if you want to claim it and let agents work on it">
           <select value={form.repo} onChange={(e) => setForm({ ...form, repo: e.target.value })}>
             <option value="">— none —</option>
+            {form.repo && !repos.some((r) => r.name === form.repo) && <option value={form.repo}>{form.repo}</option>}
             {repos.map((r) => <option key={r.name} value={r.name}>{r.name}</option>)}
           </select>
         </Field>

@@ -176,6 +176,8 @@ automatically.
    step pickers.
 5. **My Work › To Do › ⚙**: add Jira boards (project or JQL) and GitHub repos. Each one becomes a tab;
    double-click any tab to rename it.
+   - **Add** puts your own task on the **Other** tab. Click its pencil icon to edit the summary, notes or
+     repository any time before it's claimed.
    - For **Repository**, paste the repo's URL straight from your browser (`https://github.com/owner/name`, even a
      link to an issue or a branch) or type `owner/name`. SSH remotes work too.
    - For **Local repo**, click **Browse…** to pick your clone in Finder, Explorer or your Linux desktop's folder

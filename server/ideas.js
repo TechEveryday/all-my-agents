@@ -402,7 +402,9 @@ function queueItem(idea, t) {
     return { ...base, id: `epic:${idea.id}:${t.key}`, key: t.key, url: t.url, type: 'jira', sourceId: `epic:${idea.id}`, src: { type: 'jira', localRepo: idea.repo } };
   }
   const todo = state.otherTodos.find((x) => x.id === t.todoId) || {};
-  return { ...todo, ...base, id: t.todoId, key: t.key, type: 'other', sourceId: 'other' };
+  // The task may have been edited in the To Do queue since it was filed: those edits win.
+  const edited = { summary: todo.summary || base.summary, description: todo.description ?? base.description, repo: todo.repo || base.repo };
+  return { ...todo, ...base, ...edited, id: t.todoId, key: t.key, type: 'other', sourceId: 'other' };
 }
 
 export const streamDone = (s) => s && ['Merged', 'Done'].includes(s.status);

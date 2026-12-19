@@ -16,7 +16,7 @@ import * as jira from './jira.js';
 import * as github from './github.js';
 import { runWorkflow, stopStream, promptStream, isActive, pollStreams, finishStream, cleanupWorktree, FINISHED, advanceTo, setStepSkipped } from './workflow.js';
 import { suggestedCommand, launchApp, stopApp, stopAllApps, resetApps } from './launch.js';
-import { listTodos, addOther, removeOther, claim, fixPullRequest, autoPickup, resumeAfterRestart } from './todos.js';
+import { listTodos, addOther, updateOther, removeOther, claim, fixPullRequest, autoPickup, resumeAfterRestart } from './todos.js';
 import { pollCloud } from './cloudflow.js';
 import { tick as autopilotTick, autopilotStatus, updateAutopilot, runProductManager } from './autopilot.js';
 import * as ideas from './ideas.js';
@@ -55,6 +55,7 @@ app.post('/api/todos/other', route((req) => {
   if (!req.body.summary?.trim()) throw Object.assign(new Error('Summary is required'), { status: 400 });
   return addOther(req.body);
 }));
+app.patch('/api/todos/other/:id', route((req) => updateOther(req.params.id, req.body)));
 app.delete('/api/todos/other', route((req) => removeOther(req.body.ids || [])));
 app.post('/api/todos/claim', route(async (req) => {
   const { items } = await listTodos();

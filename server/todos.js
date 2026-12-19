@@ -78,6 +78,26 @@ export function addOther({ summary, description, repo }) {
   return t;
 }
 
+const httpError = (message, status) => Object.assign(new Error(message), { status });
+
+/** Edit an Other task while it's still in the queue: summary, notes and repository. */
+export function updateOther(id, patch = {}) {
+  const t = state.otherTodos.find((x) => x.id === id);
+  if (!t) throw httpError('Task not found — refresh the queue', 404);
+  if (t.done || state.streams.some((s) => s.ticket?.id === id)) throw httpError(`${t.key} is already claimed and can no longer be edited`, 409);
+  const changes = {};
+  for (const field of ['summary', 'description', 'repo']) {
+    if (patch[field] === undefined) continue;
+    if (typeof patch[field] !== 'string') throw httpError(`${field} must be text`, 400);
+    changes[field] = field === 'summary' ? patch[field].trim() : patch[field];
+  }
+  if (changes.summary === '') throw httpError('Summary is required', 400);
+  Object.assign(t, changes, { updatedAt: new Date().toISOString() });
+  save();
+  bus.emit('todos-changed', {});
+  return t;
+}
+
 export function removeOther(ids) {
   state.otherTodos = state.otherTodos.filter((t) => !ids.includes(t.id));
   save();

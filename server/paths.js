@@ -3,7 +3,8 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const DATA_DIR = path.join(APP_ROOT, 'data');
+// AMA_DATA_DIR lets tests (or a second instance) keep state somewhere other than ./data.
+export const DATA_DIR = process.env.AMA_DATA_DIR ? path.resolve(process.env.AMA_DATA_DIR) : path.join(APP_ROOT, 'data');
 export const ACTIVITY_DIR = path.join(DATA_DIR, 'activity');
 export const SCRIPTS_DIR = path.join(APP_ROOT, 'scripts');
 

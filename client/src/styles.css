@@ -205,7 +205,8 @@ input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--accent);
 .col-check { width: 36px; }
 .col-key { width: 1%; white-space: nowrap; }
 .col-assignee { width: 150px; }
-.col-action { width: 90px; text-align: right; }
+.col-action { width: 90px; white-space: nowrap; text-align: right; }
+.col-action .icon-btn { margin-right: 6px; vertical-align: middle; }
 .col-stage { width: 180px; }
 .col-status { width: 200px; }
 .col-cost { width: 80px; text-align: right; font-variant-numeric: tabular-nums; }
