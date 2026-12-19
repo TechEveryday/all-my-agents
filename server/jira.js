@@ -50,7 +50,7 @@ export function defaultJql(projectKey) {
 }
 
 export async function searchIssues(jql) {
-  const fields = 'summary,assignee,status,issuetype,priority';
+  const fields = 'summary,assignee,status,issuetype,priority,labels';
   const qs = new URLSearchParams({ jql, fields, maxResults: '100' });
   let data;
   try {
@@ -65,6 +65,9 @@ export async function searchIssues(jql) {
     summary: i.fields.summary,
     assignee: i.fields.assignee?.displayName || '',
     status: i.fields.status?.name || '',
+    issueType: i.fields.issuetype?.name || '',
+    priority: i.fields.priority?.name || '',
+    labels: i.fields.labels || [],
     url: `${base}/browse/${i.key}`,
   }));
 }

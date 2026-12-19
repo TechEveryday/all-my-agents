@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { state, save, getStream, updateStream, appendActivity } from './store.js';
+import { state, save, getStream, updateStream, appendActivity, LANES } from './store.js';
 import { bus } from './events.js';
 import * as jira from './jira.js';
 import * as github from './github.js';
@@ -11,6 +11,16 @@ import { env } from './env.js';
 import { createWorktree, githubSlug, slugify, listRepos } from './git.js';
 import { runWorkflow, excludeWorkDir, isActive } from './workflow.js';
 import { expandHome } from './paths.js';
+
+/** Which autopilot lane a To Do item belongs to: bugs, performance or features. */
+export function classifyLane(item) {
+  if (item.lane && LANES[item.lane]) return item.lane;
+  const tags = [item.issueType, ...(item.labels || [])].filter(Boolean).join(' ');
+  if (/\b(bug|defect|incident|regression|crash|hotfix)\b/i.test(tags)) return 'bugs';
+  if (/perf|performance|optimi[sz]|latency|speed|slow|memory|efficien/i.test(`${tags} ${item.summary || ''}`)) return 'performance';
+  if (/\b(bug|fix|broken|error|crash)\b/i.test(item.summary || '')) return 'bugs';
+  return 'features';
+}
 
 const cache = new Map(); // sourceId -> { at, items, error }
 const TTL = 60 * 1000;
@@ -26,7 +36,7 @@ async function fetchSource(src) {
 
 export async function listTodos({ force = false } = {}) {
   // Anything that already has a stream (running or finished) stays out of the queue.
-  const claimed = new Set(state.streams.map((s) => s.ticket.id));
+  const claimed = new Set(state.streams.flatMap((s) => [s.ticket.id, s.ticket.url].filter(Boolean)));
   const results = await Promise.all(
     state.sources.map(async (src) => {
       const c = cache.get(src.id);
@@ -50,11 +60,11 @@ export async function listTodos({ force = false } = {}) {
     if (error) errors.push({ sourceId: src.id, label: src.label, error });
     for (const i of list) {
       const id = `${src.id}:${i.key}`;
-      if (!claimed.has(id)) items.push({ ...i, id, sourceId: src.id });
+      if (!claimed.has(id) && !claimed.has(i.url)) items.push({ ...i, id, sourceId: src.id, lane: classifyLane(i) });
     }
   }
   for (const t of state.otherTodos) {
-    if (!claimed.has(t.id) && !t.done) items.push({ ...t, type: 'other', sourceId: 'other', assignee: env('GITHUB_USERNAME') || 'me' });
+    if (!claimed.has(t.id) && !t.done) items.push({ ...t, type: 'other', sourceId: 'other', assignee: env('GITHUB_USERNAME') || 'me', lane: classifyLane(t) });
   }
   return { items, errors };
 }
@@ -94,7 +104,7 @@ export class NeedsRepoError extends Error {
 
 /** Claim one To Do item. `item` is the object from listTodos(). */
 export async function claim(item, { repo } = {}) {
-  const src = state.sources.find((s) => s.id === item.sourceId);
+  const src = item.src || state.sources.find((s) => s.id === item.sourceId);
   const repoPath = resolveRepoPath(item, src, repo);
   if (!repoPath) throw new NeedsRepoError(item);
 
@@ -116,6 +126,9 @@ export async function claim(item, { repo } = {}) {
     sessions: {},
     feedbackLoops: 0,
     model: state.settings.defaultModel,
+    runtime: runtime(),
+    lane: classifyLane(item),
+    autopilot: Boolean(item.autopilot),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -134,6 +147,64 @@ export async function claim(item, { repo } = {}) {
       updateStream(stream.id, { worktreePath: wt.worktreePath, base: wt.base, statusDetail: '' });
       log(`Worktree ready at ${wt.worktreePath}`);
       await assign(item, src, log);
+      runWorkflow(stream.id);
+    } catch (err) {
+      log(err.message, 'error');
+      updateStream(stream.id, { status: 'Needs attention', statusDetail: 'Claim failed' });
+    }
+  })();
+  return stream;
+}
+
+function runtime() {
+  return state.settings.agentRuntime === 'local' ? 'local' : 'cloud';
+}
+
+/**
+ * Autopilot: a stream with no ticket yet. Its agent first finds one bug /
+ * optimization / feature in the repo, then carries it through the workflow.
+ * Like every task, it gets its own branch and worktree.
+ */
+export async function createHuntStream(lane, repoName, existingWork) {
+  const repoPath = path.join(expandHome(state.settings.reposRoot), repoName);
+  if (!fs.existsSync(path.join(repoPath, '.git'))) throw new Error(`No git repository at ${repoPath}`);
+  const short = crypto.randomUUID().slice(0, 6);
+  const key = `${LANES[lane].keyPrefix}-${short}`;
+  const branch = `${state.settings.branchPrefix || ''}${lane}-${short}`;
+  const stream = {
+    id: crypto.randomUUID(),
+    ticket: { id: `hunt:${key}`, key, summary: `${LANES[lane].label} hunt in ${repoName}`, url: '', type: 'hunt', description: '' },
+    repoPath,
+    repoName,
+    ghRepo: await githubSlug(repoPath),
+    branch,
+    base: '',
+    worktreePath: '',
+    stepIndex: 0,
+    stage: 'Claiming',
+    status: 'Queued',
+    statusDetail: 'Creating branch and worktree',
+    sessions: {},
+    feedbackLoops: 0,
+    model: state.settings.defaultModel,
+    runtime: runtime(),
+    lane,
+    autopilot: true,
+    existingWork,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  state.streams.unshift(stream);
+  save();
+  bus.emit('stream', stream);
+  const log = (text, kind = 'system') => appendActivity(stream.id, { kind, step: 'Claim', text });
+  log(`Autopilot: ${LANES[lane].label} lane hunting in ${repoName}`, 'step');
+  (async () => {
+    try {
+      const wt = await createWorktree({ repoPath, worktreesRoot: state.settings.worktreesRoot, branch, dirName: key.toLowerCase(), log });
+      await excludeWorkDir(wt.worktreePath);
+      updateStream(stream.id, { worktreePath: wt.worktreePath, base: wt.base, statusDetail: '' });
+      log(`Worktree ready at ${wt.worktreePath}`);
       runWorkflow(stream.id);
     } catch (err) {
       log(err.message, 'error');
@@ -166,7 +237,7 @@ export async function fixPullRequest(pr) {
   let stream = state.streams.find((s) => s.pr?.url === pr.url || (s.ghRepo === pr.repo && s.branch === pr.branch));
   if (stream) {
     if (isActive(stream.id)) throw new Error('An agent is already running for this PR.');
-    updateStream(stream.id, { stepIndex: prIdx, feedbackLoops: 0, forceFeedback: true, pr: { number: pr.number, url: pr.url } });
+    updateStream(stream.id, { stepIndex: prIdx, feedbackLoops: 0, forceFeedback: true, pr: { number: pr.number, url: pr.url }, ...(stream.runtime === 'cloud' ? { cloud: { ...stream.cloud, phase: 'feedback' } } : {}) });
     appendActivity(stream.id, { kind: 'step', text: 'Fix it requested from Pull Requests' });
     runWorkflow(stream.id);
     return stream;
@@ -193,6 +264,8 @@ export async function fixPullRequest(pr) {
     feedbackLoops: 0,
     forceFeedback: true,
     model: state.settings.defaultModel,
+    runtime: runtime(),
+    cloud: runtime() === 'cloud' ? { phase: 'feedback' } : undefined,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -219,7 +292,7 @@ let lastPickupAttempt = 0;
 export async function autoPickup() {
   if (!state.settings.autoPickup) return;
   if (Date.now() - lastPickupAttempt < 5 * 60 * 1000) return;
-  const open = state.streams.filter((s) => !['Merged', 'Closed', 'Done'].includes(s.status));
+  const open = state.streams.filter((s) => s.kind !== 'pm' && !['Merged', 'Closed', 'Done'].includes(s.status));
   if (!open.every((s) => s.status === 'In Code review')) return;
   lastPickupAttempt = Date.now();
   const { items } = await listTodos({ force: true });
@@ -236,7 +309,9 @@ export async function autoPickup() {
 export function resumeAfterRestart() {
   // Anything that was mid-run when the server stopped is now stopped.
   for (const s of state.streams) {
-    if (s.status === 'Running' || s.status === 'Queued') updateStream(s.id, { status: 'Stopped', statusDetail: 'Server restarted' });
+    if (s.runtime === 'cloud' && s.cloud?.phase === 'working') continue; // still running in the cloud; pollCloud() follows it
+    if (s.kind === 'pm' && s.status === 'Running') updateStream(s.id, { status: 'Idle', statusDetail: 'Server restarted' });
+    else if (s.status === 'Running' || s.status === 'Queued') updateStream(s.id, { status: 'Stopped', statusDetail: 'Server restarted' });
   }
 }
 

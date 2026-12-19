@@ -13,7 +13,7 @@ export function exec(cmd, args, opts = {}) {
 }
 
 /** Run a tracked child, streaming each output line to onLine. */
-export function runTracked(cmd, args, { cwd, env, streamId, onLine, input } = {}) {
+export function runTracked(cmd, args, { cwd, env, streamId, onLine, input, onSpawn } = {}) {
   return new Promise((resolve) => {
     let child;
     try {
@@ -23,6 +23,7 @@ export function runTracked(cmd, args, { cwd, env, streamId, onLine, input } = {}
       return;
     }
     running.set(child, { streamId });
+    onSpawn?.(child);
     const pipe = (stream, kind) => {
       let buf = '';
       stream.on('data', (chunk) => {
@@ -52,6 +53,11 @@ export function runTracked(cmd, args, { cwd, env, streamId, onLine, input } = {}
       resolve({ code: code ?? 1, killed: wasKilled });
     });
   });
+}
+
+/** Stop a tracked child and everything it started (its process group). */
+export function killChild(child) {
+  return kill(child);
 }
 
 function kill(child) {

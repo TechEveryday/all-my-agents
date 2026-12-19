@@ -5,7 +5,8 @@ import { useApi } from '../api.js';
 /** My Work tab. Stream data and the Agent Activity rail are owned by App so the rail survives tab switches. */
 export default function MyWork({ tick, streams, railId, onOpenRail }) {
   const workflow = useApi('/workflow', [tick]);
-  const list = streams.data?.streams || [];
+  // The product managers live on the Autopilot tab.
+  const list = (streams.data?.streams || []).filter((s) => s.kind !== 'pm');
 
   return (
     <div className="stack">

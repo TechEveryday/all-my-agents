@@ -13,7 +13,9 @@ export default function AgentDrawer({ stream, models, onClose }) {
   const [showPrompts, setShowPrompts] = useState(false);
   const feedRef = useRef(null);
   const stick = useRef(true);
-  const busy = stream.status === 'Running' || stream.status === 'Queued';
+  const cloud = stream.runtime === 'cloud' || (stream.kind === 'pm' && stream.cloud?.sessionId);
+  // Cloud sessions queue messages, so you can write to them while they work.
+  const busy = !cloud && (stream.status === 'Running' || stream.status === 'Queued');
 
   useEffect(() => {
     let cancelled = false;
@@ -77,6 +79,9 @@ export default function AgentDrawer({ stream, models, onClose }) {
           <span className="chip">{stream.stage}</span>
           <span className="chip cost-chip" title={formatCost(stream).title}>{formatCost(stream).text} spent</span>
           <span className="chip mono"><BranchIcon /> {stream.branch} <CopyButton text={stream.branch} what="branch name" /></span>
+          {stream.cloud?.url && (
+            <a className="chip" href={stream.cloud.url} target="_blank" rel="noreferrer" title="Open the cloud session on claude.ai">☁ Cloud session <ExternalIcon /></a>
+          )}
           {stream.pr && (
             <a className="chip" href={stream.pr.url} target="_blank" rel="noreferrer">PR #{stream.pr.number} <ExternalIcon /></a>
           )}
@@ -111,7 +116,7 @@ export default function AgentDrawer({ stream, models, onClose }) {
         <div className="composer">
           <textarea
             rows={3}
-            placeholder={busy ? 'An agent is running — stop it to send a prompt' : 'Ask the agent anything about this ticket… (⌘↵ to send)'}
+            placeholder={busy ? 'An agent is running — stop it to send a prompt' : cloud ? (stream.cloud?.sessionId ? 'Message the cloud session… (⌘↵ to send)' : 'The cloud session has not started yet') : 'Ask the agent anything about this ticket… (⌘↵ to send)'}
             value={text}
             disabled={busy}
             onChange={(e) => setText(e.target.value)}
@@ -120,9 +125,9 @@ export default function AgentDrawer({ stream, models, onClose }) {
             }}
           />
           <div className="composer-bar">
-            <ModelSelect models={models} value={model} onChange={changeModel} className="model-select" />
+            {cloud ? <span className="muted small">Queued into the cloud session</span> : <ModelSelect models={models} value={model} onChange={changeModel} className="model-select" />}
             <div className="spacer" />
-            {busy && (
+            {(busy || (cloud && stream.status === 'Running')) && (
               <button className="btn danger-soft" onClick={() => api(`/streams/${stream.id}/stop`, { method: 'POST' }).catch((e) => toast(e.message, 'error'))}>
                 <StopIcon width={14} height={14} /> Stop
               </button>

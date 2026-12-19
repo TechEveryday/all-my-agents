@@ -4,12 +4,14 @@ import { GithubIcon, RefreshIcon, XIcon, CopyIcon } from './components/Icons.jsx
 import { Tabs } from './components/ui.jsx';
 import MyWork from './pages/MyWork.jsx';
 import Workflow from './pages/Workflow.jsx';
+import Autopilot from './pages/Autopilot.jsx';
 import PullRequests from './pages/PullRequests.jsx';
 import Settings from './pages/Settings.jsx';
 import AgentDrawer from './pages/AgentDrawer.jsx';
 
 const PAGES = [
   { id: 'work', label: 'My Work' },
+  { id: 'autopilot', label: 'Autopilot' },
   { id: 'workflow', label: 'Workflow' },
   { id: 'prs', label: 'Pull Requests' },
   { id: 'settings', label: 'Settings' },
@@ -147,6 +149,7 @@ export default function App() {
       </nav>
       <main>
         {page === 'work' && <MyWork tick={tick} streams={streams} railId={railStream ? railId : null} onOpenRail={setRailId} />}
+        {page === 'autopilot' && <Autopilot tick={tick} streams={streams} onOpenRail={setRailId} />}
         {page === 'workflow' && <Workflow tick={tick} />}
         {page === 'prs' && <PullRequests tick={tick} />}
         {page === 'settings' && <Settings tick={tick} onSaved={() => setTick((t) => t + 1)} />}

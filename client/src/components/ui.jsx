@@ -87,6 +87,7 @@ const STATUS_TONE = {
   Queued: 'gray',
   'Needs attention': 'red',
   Stopped: 'gray',
+  Idle: 'gray',
   'In Code review': 'purple',
   Merged: 'green',
   Done: 'green',
