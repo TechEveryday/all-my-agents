@@ -117,7 +117,7 @@ export async function removeWorktree(repoPath, worktreePath) {
 
 /**
  * A read-only checkout of the repo's latest default branch, for agents that
- * read the code but never commit (product manager, Peter, tech lead).
+ * read the code but never commit (the product manager, and Peter, Tristan and Damian).
  * Reset to origin/<base> each time it is prepared.
  */
 export async function readOnlyWorktree({ repoPath, worktreesRoot, name }) {

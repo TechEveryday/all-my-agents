@@ -10,9 +10,9 @@ const PIPELINE = [
   { id: 'chat', label: 'Chat', who: 'Peter' },
   { id: 'vetted', label: 'Vetted', who: 'Peter' },
   { id: 'requirements', label: 'Requirements', who: 'Peter' },
-  { id: 'spec', label: 'Spec', who: 'Tech lead' },
+  { id: 'spec', label: 'Spec', who: 'Tristan' },
   { id: 'approved', label: 'Approved', who: 'You' },
-  { id: 'epic', label: 'Epic & tickets', who: 'Delivery lead' },
+  { id: 'epic', label: 'Epic & tickets', who: 'Damian' },
   { id: 'engineering', label: 'Engineering', who: 'Engineers' },
 ];
 
@@ -37,8 +37,8 @@ const DECISION = {
 const RUNNING_LABEL = {
   Chat: 'Peter is thinking…',
   Requirements: 'Peter is writing the requirements…',
-  Spec: 'The tech lead is reading the code and writing the spec…',
-  Plan: 'The delivery lead is planning the epic and tickets…',
+  Spec: 'Tristan is reading the code and writing the spec…',
+  Plan: 'Damian is planning the epic and tickets…',
 };
 
 export default function Peter({ tick, onOpenRail }) {
@@ -140,8 +140,8 @@ function NewIdea({ repos, onCreated }) {
           <h2>Talk an idea through with Peter</h2>
           <p className="muted">
             Peter is your product manager. He reads the codebase, asks the hard questions and tells you honestly whether
-            an idea is worth building. When it is, he writes the requirements; the tech lead turns them into a spec; once you
-            approve it, the delivery lead files the epic and tickets and the engineering agents build it.
+            an idea is worth building. When it is, he writes the requirements; Tristan, the tech lead, turns them into a spec; once you
+            approve it, Damian, the delivery lead, files the epic and tickets and the engineering agents build it.
           </p>
         </div>
       </div>
@@ -477,18 +477,18 @@ function SpecTab({ idea, working, act, edit }) {
       {approved && <div className="approved-note"><CheckIcon width={13} height={13} /> Approved {timeAgo(idea.specApprovedAt)}</div>}
       <Doc
         text={idea.spec}
-        empty="When the requirements are ready, the tech lead reads the codebase and writes a technical spec here for you to review."
+        empty="When the requirements are ready, Tristan, the tech lead, reads the codebase and writes a technical spec here for you to review."
         locked={Boolean(idea.epic) || idea.stage === 'planning'}
         onSave={(spec) => edit({ spec })}
         footer={!idea.epic && idea.stage !== 'planning' && (
           <div className="spec-review">
             <div className="spec-revise">
-              <input value={feedback} placeholder="Feedback for the tech lead, e.g. ‘reuse the existing SSE bus instead of polling’" onChange={(e) => setFeedback(e.target.value)} />
+              <input value={feedback} placeholder="Feedback for Tristan, e.g. ‘reuse the existing SSE bus instead of polling’" onChange={(e) => setFeedback(e.target.value)} />
               <button className="btn" disabled={working || !feedback.trim()} onClick={() => { act('spec', { feedback }); setFeedback(''); }}>Revise</button>
             </div>
             <div className="spec-approve">
               <span className="muted small">
-                Approving hands the spec to the delivery lead, who files the epic and tickets in {targetLabel(idea.target)}. Engineering then picks them up.
+                Approving hands the spec to Damian, the delivery lead, who files the epic and tickets in {targetLabel(idea.target)}. Engineering then picks them up.
               </span>
               <button className="btn success" disabled={working} onClick={() => act('approve')}>
                 <CheckIcon width={14} height={14} /> Approve spec
@@ -540,11 +540,11 @@ function EpicTab({ idea, streams, edit, onOpenRail }) {
       {!idea.epic && idea.stage !== 'planning' && (
         <Empty>
           {idea.spec
-            ? 'Approve the spec and the delivery lead breaks it into tickets and files them here.'
+            ? 'Approve the spec and Damian, the delivery lead, breaks it into tickets and files them here.'
             : 'The epic and its tickets are created once the spec is approved.'}
         </Empty>
       )}
-      {idea.stage === 'planning' && !idea.epic && <div className="entry entry-thinking"><Spinner /> The delivery lead is planning the tickets…</div>}
+      {idea.stage === 'planning' && !idea.epic && <div className="entry entry-thinking"><Spinner /> Damian is planning the tickets…</div>}
 
       {idea.epic && (
         <>

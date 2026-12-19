@@ -284,7 +284,7 @@ const ideaDetail = {
       t(600, { kind: 'verdict', verdict: epicIdea.verdict }),
       t(560, { kind: 'step', text: '✓ Requirements ready: Per-repo cost budgets' }),
       t(420, { kind: 'step', text: '✓ Spec revised' }),
-      t(300, { kind: 'step', text: '✓ Spec approved → the delivery lead is planning the epic and tickets…' }),
+      t(300, { kind: 'step', text: '✓ Spec approved → Damian is planning the epic and tickets…' }),
       t(297, { kind: 'step', text: '✓ Created epic PAY-640 and 5 ticket(s) → engineering picks them up' }),
       t(296, { kind: 'step', text: '▶ Engineering started PAY-641 Track spend per repo and month' }),
       t(296, { kind: 'step', text: '▶ Engineering started PAY-644 Cache the cost roll-up instead of recomputing per request' }),

@@ -26,9 +26,9 @@ agents then build.
 - **Product manager.** One agent per repo reviews the system on a schedule and files concrete proposals as
   GitHub issues.
 - **Peter, from idea to epic.** Talk an idea through with Peter, the PM. He vets it (build, refine or drop) and
-  writes the epic's requirements. A tech lead agent writes a spec from those requirements and the code. Once you
-  approve the spec, a delivery lead agent files the epic and its tickets, and engineering streams pick them up as
-  their dependencies merge.
+  writes the epic's requirements. Tristan, the tech lead, writes a spec from those requirements and the code. Once
+  you approve the spec, Damian, the delivery lead, files the epic and its tickets, and engineering streams pick them
+  up as their dependencies merge.
 - **Agents never poll.** Watching PRs, checking Jira and GitHub, and collecting feedback are all scripts or plain
   server code. Agents get what they need in files.
 - **A configurable workflow.** Plan → Implement → Review → Fix findings → Validation → Create PR → Watch PR ⇄
@@ -55,7 +55,7 @@ where the idea stands and who has it next. The document panel holds the verdict,
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/peter-dark.png">
-  <img alt="Peter tab: the ideas list, a chat with Peter ending in a Build it verdict, and the tech lead's spec waiting for approval" src="docs/screenshots/peter-light.png">
+  <img alt="Peter tab: the ideas list, a chat with Peter ending in a Build it verdict, and Tristan's spec waiting for approval" src="docs/screenshots/peter-light.png">
 </picture>
 
 Once the spec is approved, the epic and its tickets are filed in GitHub, Jira or as local tasks. The Epic & tickets
@@ -212,10 +212,10 @@ by side.
    card.
 2. **Requirements.** Peter writes the epic's product requirements: problem, goals, non-goals, users, numbered
    testable requirements, UX, success metrics and risks. You can edit them.
-3. **Spec.** A tech lead agent explores the codebase and writes a technical spec: current state with file paths,
+3. **Spec.** Tristan, the tech lead, explores the codebase and writes a technical spec: current state with file paths,
    proposed design, changes by area, testing, rollout and risks. Revise it with feedback (the same session revises
    it) or edit it by hand.
-4. **Approve.** A delivery lead agent breaks the spec into small, independently mergeable tickets with lanes and
+4. **Approve.** Damian, the delivery lead, breaks the spec into small, independently mergeable tickets with lanes and
    dependencies, as JSON. Plain server code then files the epic and tickets. On **GitHub** that means an `epic`
    issue with a task list, plus tickets labelled `ama-epic` and their lane. On **Jira** it means an Epic with
    Bug/Story/Task children. Otherwise they become **local tasks**.
@@ -223,7 +223,7 @@ by side.
    *tickets in flight* setting. Each becomes a normal stream in its own worktree on your runtime (cloud by default).
    Autopilot lanes leave epic tickets alone. The idea is marked shipped when every ticket is merged or done.
 
-The three advisors run on this machine with `--disallowedTools Edit Write NotebookEdit`, because their replies have
+Peter, Tristan and Damian run on this machine with `--disallowedTools Edit Write NotebookEdit`, because their replies have
 to come back into the dashboard. They never change code. They use the product manager's model from Autopilot
 settings.
 

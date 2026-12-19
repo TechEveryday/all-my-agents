@@ -1,12 +1,12 @@
 // Ideas → shipped code:
 //   1. Chat with Peter, the product manager, about an idea; he vets it (build / refine / drop).
 //   2. Peter writes the epic's product requirements.
-//   3. The tech lead writes a technical spec from the requirements and the codebase; you approve it.
-//   4. On approval the delivery lead plans the tickets, and code creates the epic and tickets
+//   3. Tristan, the tech lead, writes a technical spec from the requirements and the codebase; you approve it.
+//   4. On approval Damian, the delivery lead, plans the tickets, and code creates the epic and tickets
 //      (GitHub issues, Jira, or local tasks).
 //   5. The engineering team (normal streams, each in its own worktree) works the tickets,
 //      respecting their dependencies.
-// The three advisors run on this machine, read-only, because their replies come back into the
+// Peter, Tristan and Damian run on this machine, read-only, because their replies come back into the
 // dashboard. Engineering streams run wherever Settings › Run agents in says (cloud by default).
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -20,7 +20,9 @@ import { claim, addOther } from './todos.js';
 import * as github from './github.js';
 import * as jira from './jira.js';
 
-export const PETER = 'Peter';
+export const PETER = 'Peter';     // product manager
+export const TRISTAN = 'Tristan'; // tech lead
+export const DAMIAN = 'Damian';   // delivery lead
 const STAGES = ['chatting', 'requirements', 'spec', 'approved', 'planning', 'building', 'done', 'dropped'];
 
 const ideaStream = (id) => `idea-${id}`;
@@ -73,12 +75,12 @@ const VET = `Vet this idea now as a product decision: user value, fit with the p
 const REQUIREMENTS = [
   'Write the product requirements for this epic now, as a markdown document and nothing else (no preamble, no closing remarks).',
   'Use these sections: `# <Epic title>`, `## Problem`, `## Goals`, `## Non-goals`, `## Users and use cases`, `## Requirements` (numbered, each one testable), `## User experience`, `## Success metrics`, `## Risks and open questions`.',
-  'Write it for engineers and a tech lead who were not part of this conversation.',
+  `Write it for ${TRISTAN} (the tech lead) and the engineers, who were not part of this conversation.`,
 ].join('\n');
 
 function specPrompt(idea) {
   return [
-    `You are the tech lead for ${idea.ghRepo || idea.repo}. Write the technical spec for the epic below, grounded in this codebase.`,
+    `You are ${TRISTAN}, the tech lead for ${idea.ghRepo || idea.repo}. ${PETER}, the product manager, wrote the requirements below. Write the technical spec for the epic below, grounded in this codebase.`,
     'You are in a read-only checkout at the current directory: explore it thoroughly before designing (use parallel subagents for different areas if that helps). Never edit files or commit.',
     'Output only the markdown spec, with these sections: `# Spec: <title>`, `## Summary`, `## Current state` (the relevant code today, with file paths), `## Proposed design` (components, data model, APIs, UI), `## Changes by area` (files and modules to touch), `## Testing strategy`, `## Rollout and migration`, `## Risks and alternatives`, `## Open questions`.',
     '---',
@@ -88,7 +90,7 @@ function specPrompt(idea) {
 
 function planPrompt(idea) {
   return [
-    'You are the delivery lead. Break the approved epic below into implementation tickets for a team of AI engineering agents. Each ticket is worked by its own agent in its own branch and pull request, many at once.',
+    `You are ${DAMIAN}, the delivery lead. ${TRISTAN}, the tech lead, wrote the spec below and the user approved it. Break the approved epic below into implementation tickets for a team of AI engineering agents. Each ticket is worked by its own agent in its own branch and pull request, many at once.`,
     'Rules: every ticket is small enough for one reviewable PR and can be merged on its own; maximize parallelism, and use dependsOn only where one ticket truly needs another merged first; each description gives context, what to change (with file paths from the spec), and an acceptance-criteria checklist. Include tests in the tickets that change behaviour.',
     'You are in a read-only checkout of the codebase; look at it if you need to. Never edit files.',
     'Output only a JSON object in a ```json fence:\n```json\n{"epic": {"title": "...", "summary": "two or three sentences"}, "tickets": [{"title": "...", "description": "markdown", "lane": "features" | "bugs" | "performance", "dependsOn": [0-based indexes of earlier tickets]}]}\n```',
@@ -241,7 +243,7 @@ export async function writeSpec(id, feedback) {
   const idea = getIdea(id);
   if (!idea.requirements.trim()) throw Object.assign(new Error('Write the requirements first'), { status: 400 });
   const revising = Boolean(feedback && idea.spec);
-  log(id, { kind: 'step', text: revising ? `Tech lead is revising the spec: ${feedback}` : 'Tech lead is writing the spec from the requirements and the codebase…' });
+  log(id, { kind: 'step', text: revising ? `${TRISTAN} is revising the spec: ${feedback}` : `${TRISTAN} is writing the spec from the requirements and the codebase…` });
   const prompt = revising
     ? `Revise the spec with this feedback and output the full updated spec only (markdown, no preamble).\n\nFeedback: ${feedback}\n\nCurrent spec (it may include edits by the user):\n\n${idea.spec}\n\nCurrent requirements:\n\n${idea.requirements}`
     : specPrompt(idea);
@@ -267,13 +269,13 @@ export function editIdea(id, patch) {
   return publicIdea(update(id, next));
 }
 
-/** You approve the spec: the delivery lead plans the tickets, then code files the epic and tickets. */
+/** You approve the spec: Damian plans the tickets, then code files the epic and tickets. */
 export async function approveSpec(id) {
   const idea = getIdea(id);
   if (!idea.spec.trim()) throw Object.assign(new Error('There is no spec to approve'), { status: 400 });
   if (idea.epic) throw Object.assign(new Error('The epic was already created'), { status: 409 });
   update(id, { stage: 'planning', specApprovedAt: now() });
-  log(id, { kind: 'step', text: '✓ Spec approved → the delivery lead is planning the epic and tickets…' });
+  log(id, { kind: 'step', text: `✓ Spec approved → ${DAMIAN} is planning the epic and tickets…` });
   try {
     const plan = parsePlan(await advise(getIdea(id), { step: 'Plan', prompt: planPrompt(getIdea(id)), sessionKey: 'delivery', resume: false, showReply: false }));
     update(id, { plan });
