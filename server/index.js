@@ -19,6 +19,7 @@ import { listTodos, addOther, removeOther, claim, fixPullRequest, autoPickup, re
 import { pollCloud } from './cloudflow.js';
 import { tick as autopilotTick, autopilotStatus, updateAutopilot, runProductManager } from './autopilot.js';
 import * as ideas from './ideas.js';
+import * as delivery from './delivery.js';
 
 const PORT = Number(process.env.PORT || 4317);
 const DEV = process.argv.includes('--dev');
@@ -292,6 +293,16 @@ app.post('/api/ideas/:id/approve', route((req) => {
   if (idea.epic) throw Object.assign(new Error('The epic was already created'), { status: 409 });
   return bg(ideas.approveSpec(req.params.id));
 }));
+app.post('/api/ideas/:id/plan', route((req) => {
+  if (!req.body?.feedback?.trim()) throw Object.assign(new Error('Say what to change'), { status: 400 });
+  return bg(ideas.revisePlan(req.params.id, req.body.feedback.trim()));
+}));
+app.post('/api/ideas/:id/file', route((req) => bg(ideas.approvePlan(req.params.id))));
+app.post('/api/ideas/:id/checkin', route((req) => {
+  if (!ideas.getIdea(req.params.id)?.epic) throw Object.assign(new Error('There is no epic to check on yet'), { status: 400 });
+  return bg(delivery.checkIn(req.params.id, { note: req.body?.note?.trim() || undefined }));
+}));
+app.post('/api/ideas/:id/closeout', route((req) => bg(delivery.closeOut(req.params.id))));
 app.post('/api/ideas/:id/stop', route((req) => ({ killed: ideas.stopIdea(req.params.id) })));
 
 // ---- pull requests ----------------------------------------------------------

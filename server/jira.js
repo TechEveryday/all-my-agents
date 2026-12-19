@@ -179,3 +179,11 @@ export async function createIssue({ project, summary, description, types = ['Tas
   }
   throw lastErr;
 }
+
+export async function addComment(key, text) {
+  return jira(`/rest/api/3/issue/${key}/comment`, { method: 'POST', body: { body: textToAdf(text) } });
+}
+
+export async function updateDescription(key, text) {
+  return jira(`/rest/api/3/issue/${key}`, { method: 'PUT', body: { fields: { description: textToAdf(text) } } });
+}

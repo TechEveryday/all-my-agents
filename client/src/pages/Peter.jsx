@@ -12,12 +12,14 @@ const PIPELINE = [
   { id: 'requirements', label: 'Requirements', who: 'Peter' },
   { id: 'spec', label: 'Spec', who: 'Tristan' },
   { id: 'approved', label: 'Approved', who: 'You' },
-  { id: 'epic', label: 'Epic & tickets', who: 'Damian' },
+  { id: 'epic', label: 'Plan & tickets', who: 'Damian' },
   { id: 'engineering', label: 'Engineering', who: 'Engineers' },
+  { id: 'closeout', label: 'Close-out', who: 'Damian' },
 ];
 
 function stageIndex(idea) {
   if (idea.stage === 'done') return PIPELINE.length;
+  if (idea.stage === 'closing') return 7;
   if (idea.stage === 'building') return 6;
   if (idea.epic) return 6;
   if (idea.stage === 'planning') return 5;
@@ -38,7 +40,9 @@ const RUNNING_LABEL = {
   Chat: 'Peter is thinking…',
   Requirements: 'Peter is writing the requirements…',
   Spec: 'Tristan is reading the code and writing the spec…',
-  Plan: 'Damian is planning the epic and tickets…',
+  Plan: 'Damian is working on the ticket plan…',
+  'Check-in': 'Damian is checking in on the epic…',
+  'Close-out': 'Damian is checking the shipped work against the requirements…',
 };
 
 export default function Peter({ tick, onOpenRail }) {
@@ -105,6 +109,8 @@ function IdeaStage({ idea }) {
   if (idea.stage === 'dropped') return <span className="badge tone-gray">Dropped</span>;
   if (idea.stage === 'done') return <span className="badge tone-green">Shipped</span>;
   if (idea.stage === 'building' || idea.epic) return <span className="badge tone-blue">Engineering</span>;
+  if (idea.stage === 'closing') return <span className="badge tone-purple">Close-out</span>;
+  if (idea.stage === 'plan-review') return <span className="badge tone-amber">Plan review</span>;
   if (idea.stage === 'planning') return <span className="badge tone-purple">Planning tickets</span>;
   if (idea.spec) return <span className="badge tone-amber">Spec review</span>;
   if (idea.requirements) return <span className="badge tone-purple">Requirements</span>;
@@ -230,7 +236,7 @@ function IdeaView({ idea, onOpenRail }) {
 
       <div className="idea-body">
         <Chat idea={idea} messages={messages} working={working} act={act} />
-        <Documents idea={idea} streams={detail.data?.streams || []} working={working} act={act} edit={edit} onOpenRail={onOpenRail} />
+        <Documents idea={idea} streams={detail.data?.streams || []} defaults={detail.data?.deliveryDefaults || {}} working={working} act={act} edit={edit} onOpenRail={onOpenRail} />
       </div>
     </div>
   );
@@ -342,6 +348,15 @@ function ChatEntry({ e }) {
     );
   }
   if (e.kind === 'verdict') return <VerdictCard verdict={e.verdict} />;
+  if (e.kind === 'status') return <StatusCard entry={e} compact />;
+  if (e.kind === 'escalation') {
+    return (
+      <div className="entry entry-escalation">
+        <strong>Damian needs you:</strong> {e.text}
+        <time>{clockTime(e.ts)}</time>
+      </div>
+    );
+  }
   if (e.kind === 'step') {
     return (
       <div className="entry entry-step">
@@ -394,8 +409,8 @@ function VerdictCard({ verdict, large }) {
 }
 
 // ---- documents --------------------------------------------------------------------
-function Documents({ idea, streams, working, act, edit, onOpenRail }) {
-  const auto = idea.epic ? 'epic' : idea.spec ? 'spec' : idea.requirements ? 'requirements' : 'verdict';
+function Documents({ idea, streams, defaults, working, act, edit, onOpenRail }) {
+  const auto = idea.epic || idea.plan || idea.stage === 'planning' ? 'epic' : idea.spec ? 'spec' : idea.requirements ? 'requirements' : 'verdict';
   const [tab, setTab] = useState(auto);
   const last = useRef(auto);
   useEffect(() => {
@@ -408,7 +423,7 @@ function Documents({ idea, streams, working, act, edit, onOpenRail }) {
     { id: 'verdict', label: 'Verdict', ready: Boolean(idea.verdict) },
     { id: 'requirements', label: 'Requirements', ready: Boolean(idea.requirements) },
     { id: 'spec', label: 'Spec', ready: Boolean(idea.spec) },
-    { id: 'epic', label: 'Epic & tickets', ready: Boolean(idea.epic) },
+    { id: 'epic', label: idea.epic ? 'Epic & tickets' : 'Plan', ready: Boolean(idea.epic || idea.plan) },
   ];
 
   return (
@@ -430,7 +445,7 @@ function Documents({ idea, streams, working, act, edit, onOpenRail }) {
             empty="Once Peter has vetted the idea, ask him to write the requirements for the epic."
             locked={Boolean(idea.epic)}
             onSave={(requirements) => edit({ requirements })}
-            footer={idea.requirements && !idea.epic && (
+            footer={idea.requirements && !idea.epic && !idea.plan && idea.stage !== 'planning' && (
               <button className="btn primary" disabled={working} onClick={() => act('spec', {})}>
                 {idea.spec ? 'Rewrite spec from requirements' : 'Create spec from requirements + code'}
               </button>
@@ -438,7 +453,7 @@ function Documents({ idea, streams, working, act, edit, onOpenRail }) {
           />
         )}
         {tab === 'spec' && <SpecTab idea={idea} working={working} act={act} edit={edit} />}
-        {tab === 'epic' && <EpicTab idea={idea} streams={streams} edit={edit} onOpenRail={onOpenRail} />}
+        {tab === 'epic' && <EpicTab idea={idea} streams={streams} defaults={defaults} working={working} act={act} edit={edit} onOpenRail={onOpenRail} />}
       </div>
     </div>
   );
@@ -478,9 +493,9 @@ function SpecTab({ idea, working, act, edit }) {
       <Doc
         text={idea.spec}
         empty="When the requirements are ready, Tristan, the tech lead, reads the codebase and writes a technical spec here for you to review."
-        locked={Boolean(idea.epic) || idea.stage === 'planning'}
+        locked={Boolean(idea.epic) || ['planning', 'plan-review'].includes(idea.stage)}
         onSave={(spec) => edit({ spec })}
-        footer={!idea.epic && idea.stage !== 'planning' && (
+        footer={!idea.epic && !['planning', 'plan-review'].includes(idea.stage) && (
           <div className="spec-review">
             <div className="spec-revise">
               <input value={feedback} placeholder="Feedback for Tristan, e.g. ‘reuse the existing SSE bus instead of polling’" onChange={(e) => setFeedback(e.target.value)} />
@@ -488,7 +503,7 @@ function SpecTab({ idea, working, act, edit }) {
             </div>
             <div className="spec-approve">
               <span className="muted small">
-                Approving hands the spec to Damian, the delivery lead, who files the epic and tickets in {targetLabel(idea.target)}. Engineering then picks them up.
+                Approving hands the spec to Damian, the delivery lead, who drafts the ticket plan for your review. Nothing is filed until you approve it.
               </span>
               <button className="btn success" disabled={working} onClick={() => act('approve')}>
                 <CheckIcon width={14} height={14} /> Approve spec
@@ -507,7 +522,7 @@ function targetLabel(t) {
   return 'GitHub issues';
 }
 
-function EpicTab({ idea, streams, edit, onOpenRail }) {
+function EpicTab({ idea, streams, defaults, working, act, edit, onOpenRail }) {
   const sources = useApi('/sources');
   const jiraProjects = [...new Set((sources.data?.sources || []).filter((s) => s.type === 'jira' && s.project).map((s) => s.project))];
   const byId = Object.fromEntries(streams.map((s) => [s.id, s]));
@@ -537,14 +552,17 @@ function EpicTab({ idea, streams, edit, onOpenRail }) {
         </label>
       </div>
 
-      {!idea.epic && idea.stage !== 'planning' && (
+      {!idea.epic && !idea.plan && idea.stage !== 'planning' && (
         <Empty>
           {idea.spec
-            ? 'Approve the spec and Damian, the delivery lead, breaks it into tickets and files them here.'
-            : 'The epic and its tickets are created once the spec is approved.'}
+            ? 'Approve the spec and Damian, the delivery lead, drafts the ticket plan here for your review.'
+            : 'Damian plans the epic and tickets once the spec is approved.'}
         </Empty>
       )}
-      {idea.stage === 'planning' && !idea.epic && <div className="entry entry-thinking"><Spinner /> Damian is planning the tickets…</div>}
+      {idea.stage === 'planning' && !idea.epic && (
+        <div className="entry entry-thinking"><Spinner /> {idea.plan ? 'Filing the epic and tickets…' : 'Damian is planning the tickets…'}</div>
+      )}
+      {idea.stage === 'plan-review' && idea.plan && <PlanReview idea={idea} working={working} act={act} edit={edit} />}
 
       {idea.epic && (
         <>
@@ -553,13 +571,14 @@ function EpicTab({ idea, streams, edit, onOpenRail }) {
             <div className="epic-title">
               {idea.epic.url
                 ? <a href={idea.epic.url} target="_blank" rel="noreferrer"><span className="mono">{idea.epic.key}</span> {idea.epic.title} <ExternalIcon width={12} height={12} /></a>
-                : <span>{idea.epic.title}</span>}
+                : <span><span className="mono">{idea.epic.key}</span> {idea.epic.title}</span>}
             </div>
             {idea.plan?.epic?.summary && <p className="muted small">{idea.plan.epic.summary}</p>}
             <div className="epic-progress">
               <Progress tickets={idea.tickets} byId={byId} />
             </div>
           </div>
+          <DeliveryPanel idea={idea} defaults={defaults} working={working} act={act} edit={edit} />
           <table className="table epic-tickets">
             <thead>
               <tr><th>Ticket</th><th>Lane</th><th>Needs</th><th>Status</th></tr>
@@ -568,18 +587,25 @@ function EpicTab({ idea, streams, edit, onOpenRail }) {
               {idea.tickets.map((tk, i) => {
                 const s = tk.streamId ? byId[tk.streamId] : null;
                 return (
-                  <tr key={i}>
+                  <tr key={i} className={tk.dropped ? 'ticket-dropped' : ''}>
                     <td>
                       {tk.url ? <a className="mono" href={tk.url} target="_blank" rel="noreferrer">{tk.key}</a> : <span className="mono muted">{tk.key || `#${i + 1}`}</span>}{' '}
-                      {tk.title}
+                      <span className="ticket-title">{tk.title}</span>
+                      {tk.addedBy && <span className="lane-chip epic-chip" title={tk.followUp ? 'Follow-up filed at close-out' : 'Added by Damian during delivery'}>{tk.followUp ? 'follow-up' : `added by ${tk.addedBy}`}</span>}
+                      {tk.attempts > 0 && <span className="muted small"> · {tk.attempts} {tk.attempts === 1 ? 'retry' : 'retries'}</span>}
+                      {tk.dropped && <div className="muted small">Dropped: {tk.dropped.reason}</div>}
                     </td>
                     <td><LaneChip lane={tk.lane} /></td>
                     <td className="muted small">{tk.dependsOn?.length ? tk.dependsOn.map((d) => idea.tickets[d]?.key || `#${d + 1}`).join(', ') : '—'}</td>
                     <td>
-                      {s ? (
-                        <button className="linkish" onClick={() => onOpenRail?.(s.id)} title="Open agent activity">
-                          <StatusBadge status={s.status} detail={s.stage} />
+                      {tk.dropped ? (
+                        <span className="badge tone-gray">Dropped</span>
+                      ) : s ? (
+                        <button className="linkish" onClick={() => onOpenRail?.(s.id)} title={s.statusDetail || 'Open agent activity'}>
+                          <StatusBadge status={s.status} detail={s.statusDetail || s.stage} />
                         </button>
+                      ) : tk.error ? (
+                        <span className="badge tone-red" title={tk.error}>Could not start</span>
                       ) : (
                         <span className="badge tone-gray">{tk.dependsOn?.length ? 'Waiting on deps' : 'Queued'}</span>
                       )}
@@ -591,14 +617,197 @@ function EpicTab({ idea, streams, edit, onOpenRail }) {
             </tbody>
           </table>
           {idea.stage === 'building' && <p className="muted small">Engineering agents pick up tickets as their dependencies merge, {idea.parallel || 3} at a time, each in its own worktree.</p>}
-          {idea.stage === 'done' && <p className="small"><strong>Shipped.</strong> Every ticket in this epic is merged or done.</p>}
         </>
       )}
     </div>
   );
 }
 
-function Progress({ tickets, byId }) {
+// ---- Damian's plan, under your review ------------------------------------------------------
+function PlanReview({ idea, working, act, edit }) {
+  const [draft, setDraft] = useState(idea.plan);
+  const [dirty, setDirty] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [open, setOpen] = useState(null);
+  useEffect(() => { if (!dirty) setDraft(idea.plan); }, [idea.plan, dirty]);
+
+  const change = (fn) => { setDraft((d) => fn(structuredClone(d))); setDirty(true); };
+  const setTicket = (i, patch) => change((d) => { Object.assign(d.tickets[i], patch); return d; });
+  const remove = (i) => change((d) => {
+    d.tickets.splice(i, 1);
+    for (const t of d.tickets) t.dependsOn = t.dependsOn.filter((x) => x !== i).map((x) => (x > i ? x - 1 : x));
+    return d;
+  });
+  const add = () => { change((d) => { d.tickets.push({ title: 'New ticket', description: '', lane: 'features', dependsOn: [] }); return d; }); setOpen(draft.tickets.length); };
+  const save = async () => { await edit({ plan: draft }); setDirty(false); };
+  const approve = async () => { if (dirty) await save(); act('file'); };
+  const parseDeps = (text, i) => text.split(/[\s,]+/).map((x) => Number(x) - 1).filter((x) => Number.isInteger(x) && x >= 0 && x < i);
+
+  return (
+    <div className="plan-review">
+      <div className="plan-head">
+        <div>
+          <div className="eyebrow">Damian's plan · your review</div>
+          <input className="plan-title" value={draft.epic.title} onChange={(e) => change((d) => { d.epic.title = e.target.value; return d; })} />
+          <textarea rows={2} className="plan-summary" value={draft.epic.summary} onChange={(e) => change((d) => { d.epic.summary = e.target.value; return d; })} />
+        </div>
+      </div>
+      <ol className="plan-tickets">
+        {draft.tickets.map((t, i) => (
+          <li key={i} className="plan-ticket">
+            <div className="plan-ticket-row">
+              <span className="plan-num">{i + 1}</span>
+              <input className="plan-ticket-title" value={t.title} onChange={(e) => setTicket(i, { title: e.target.value })} />
+              <select value={t.lane} onChange={(e) => setTicket(i, { lane: e.target.value })}>
+                <option value="features">Feature</option>
+                <option value="bugs">Bug</option>
+                <option value="performance">Perf</option>
+              </select>
+              <input
+                className="plan-deps"
+                placeholder="needs #…"
+                title="Ticket numbers this one needs merged first"
+                defaultValue={t.dependsOn.map((d) => d + 1).join(', ')}
+                key={`${i}-${t.dependsOn.join()}`}
+                onBlur={(e) => setTicket(i, { dependsOn: parseDeps(e.target.value, i) })}
+              />
+              <button className="btn sm ghost plan-details" onClick={() => setOpen(open === i ? null : i)}>{open === i ? 'Hide' : 'Details'}</button>
+              <button className="btn sm ghost plan-remove" title="Remove ticket" onClick={() => remove(i)}><TrashIcon width={13} height={13} /></button>
+            </div>
+            {open === i && <textarea className="plan-desc" rows={8} value={t.description} onChange={(e) => setTicket(i, { description: e.target.value })} />}
+          </li>
+        ))}
+      </ol>
+      <div className="plan-bar">
+        <button className="btn sm" onClick={add}><PlusIcon width={12} height={12} /> Add ticket</button>
+        {dirty && <button className="btn sm" onClick={save}>Save edits</button>}
+        <span style={{ flex: 1 }} />
+        <button className="btn sm ghost" disabled={working} onClick={() => edit({ stage: 'spec' })}>Back to spec</button>
+      </div>
+      <div className="spec-revise">
+        <input value={feedback} placeholder="Feedback for Damian, e.g. ‘split ticket 2, it touches both server and UI’" onChange={(e) => setFeedback(e.target.value)} />
+        <button className="btn" disabled={working || dirty || !feedback.trim()} title={dirty ? 'Save or discard your edits first' : ''} onClick={() => { act('plan', { feedback }); setFeedback(''); }}>Revise</button>
+      </div>
+      <div className="spec-approve">
+        <span className="muted small">
+          Approving files the epic and {draft.tickets.length} ticket(s) in {targetLabel(idea.target)}. Engineering picks them up as their dependencies merge, and Damian watches the delivery.
+        </span>
+        <button className="btn success" disabled={working || !draft.tickets.length} onClick={approve}>
+          <CheckIcon width={14} height={14} /> Approve plan
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---- Damian during delivery -----------------------------------------------------------------
+const HEALTH = {
+  'on-track': { label: 'On track', tone: 'green' },
+  'at-risk': { label: 'At risk', tone: 'amber' },
+  'off-track': { label: 'Off track', tone: 'red' },
+};
+
+function StatusCard({ entry, compact }) {
+  const h = HEALTH[entry.health] || HEALTH['at-risk'];
+  return (
+    <div className={`verdict verdict-${h.tone} status-card`}>
+      <div className="verdict-head">
+        <span className={`badge tone-${h.tone}`}>{h.label}</span>
+        <span className="muted small">{entry.by === 'auto' ? 'Status update (automatic, no agent)' : 'Damian, delivery lead'} · {timeAgo(entry.at || entry.ts)}</span>
+      </div>
+      {entry.summary && <p><strong>{entry.summary}</strong></p>}
+      {!compact && entry.update && <div className="doc-md small-md"><Markdown text={entry.update} /></div>}
+      {entry.actions?.length > 0 && (
+        <ul className="status-actions">{entry.actions.map((a, i) => <li key={i}>{a}</li>)}</ul>
+      )}
+    </div>
+  );
+}
+
+function DeliveryPanel({ idea, defaults, working, act, edit }) {
+  const [note, setNote] = useState('');
+  const d = idea.delivery || {};
+  const cfg = { ...defaults, ...(d.settings || {}) };
+  const latest = d.updates?.[0];
+  const setCfg = (patch) => edit({ delivery: patch });
+  return (
+    <div className="delivery">
+      <div className="delivery-head">
+        <div className="peter-avatar sm damian">D</div>
+        <div className="chat-title">
+          <strong>Damian</strong>
+          <span className="muted small">Delivery lead · a script watches the tickets every minute and wakes him only for new problems</span>
+        </div>
+      </div>
+      {d.closeout && <Closeout report={d.closeout} done={idea.stage === 'done'} />}
+      {idea.stage === 'closing' && !d.closeoutError && <div className="entry entry-thinking"><Spinner /> Damian is checking the shipped work against Peter's requirements…</div>}
+      {d.closeoutError && (
+        <div className="entry entry-error">
+          <div className="entry-text">Close-out failed: {d.closeoutError}</div>
+          <button className="btn sm" disabled={working} onClick={() => act('closeout')}>Retry close-out</button>
+        </div>
+      )}
+      {latest ? <StatusCard entry={latest} /> : <p className="muted small">No status updates yet. The first one comes when tickets change, or when Damian steps in.</p>}
+      {idea.stage !== 'done' && (
+        <div className="spec-revise">
+          <input value={note} placeholder="Ask Damian to check in, e.g. ‘is ticket 3 still needed?’" onChange={(e) => setNote(e.target.value)} />
+          <button className="btn" disabled={working} onClick={() => { act('checkin', { note }); setNote(''); }}>Check in</button>
+        </div>
+      )}
+      <details className="delivery-settings">
+        <summary>Damian's settings{d.updates?.length > 1 ? ` · ${d.updates.length} updates` : ''}</summary>
+        <div className="epic-settings">
+          <label className="field"><span className="field-label">Status update every (h)</span>
+            <input type="number" min={1} value={cfg.statusEveryHours} onChange={(e) => setCfg({ statusEveryHours: e.target.value })} /></label>
+          <label className="field"><span className="field-label">Stalled after (h)</span>
+            <input type="number" min={1} value={cfg.staleHours} onChange={(e) => setCfg({ staleHours: e.target.value })} /></label>
+          <label className="field"><span className="field-label">Auto check-ins a day</span>
+            <input type="number" min={0} value={cfg.maxCheckInsPerDay} onChange={(e) => setCfg({ maxCheckInsPerDay: e.target.value })} /></label>
+          <label className="field"><span className="field-label">Retries per ticket</span>
+            <input type="number" min={0} value={cfg.maxRetries} onChange={(e) => setCfg({ maxRetries: e.target.value })} /></label>
+        </div>
+        <label className="toggle-row">
+          <input type="checkbox" checked={cfg.postUpdates} onChange={(e) => setCfg({ postUpdates: e.target.checked })} />
+          Post status updates as comments on the epic
+        </label>
+        <p className="muted small">
+          Routine status updates are written by code from the ticket states, only when something changed. Damian (an agent) runs only when the watcher finds a new problem, when you ask him to check in, and for the close-out.
+        </p>
+        {d.updates?.slice(1).map((u, i) => <StatusCard key={i} entry={u} compact />)}
+      </details>
+    </div>
+  );
+}
+
+function Closeout({ report, done }) {
+  const met = report.requirements.filter((r) => r.status === 'met').length;
+  const TONE = { met: 'green', partial: 'amber', missing: 'red' };
+  return (
+    <div className={`closeout ${done ? 'closeout-done' : ''}`}>
+      <div className="verdict-head">
+        <span className={`badge tone-${done ? 'green' : 'amber'}`}>{done ? 'Shipped' : `Close-out round ${report.round}`}</span>
+        <span className="muted small">{met} of {report.requirements.length} requirements met · {timeAgo(report.at)}</span>
+      </div>
+      {report.summary && <p>{report.summary}</p>}
+      <table className="table closeout-reqs">
+        <tbody>
+          {report.requirements.map((r, i) => (
+            <tr key={i}>
+              <td><span className={`badge tone-${TONE[r.status]}`}>{r.status}</span></td>
+              <td>{r.requirement}<div className="muted small">{r.evidence}</div></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!done && report.followUps?.length > 0 && <p className="muted small">Filed {report.followUps.length} follow-up ticket(s); the epic closes out again when they merge.</p>}
+      {done && report.followUps?.length > 0 && <p className="muted small">Suggested follow-ups not filed: {report.followUps.map((f) => f.title).join('; ')}</p>}
+    </div>
+  );
+}
+
+function Progress({ tickets: all, byId }) {
+  const tickets = all.filter((t) => !t.dropped);
+
   const total = tickets.length || 1;
   const done = tickets.filter((t) => ['Merged', 'Done'].includes(byId[t.streamId]?.status)).length;
   const active = tickets.filter((t) => t.streamId && !['Merged', 'Done', 'Closed'].includes(byId[t.streamId]?.status)).length;

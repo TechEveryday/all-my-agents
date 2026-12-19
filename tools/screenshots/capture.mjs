@@ -57,6 +57,7 @@ const SHOTS = [
   { name: 'my-work', tab: 'work', fullPage: true },
   { name: 'agent-activity', tab: 'work', rail: 's-bug-7c1f' },
   { name: 'peter', tab: 'peter', idea: 'a42c' },
+  { name: 'damian-plan', tab: 'peter', idea: 'e9a1', fullPage: true },
   {
     name: 'peter-epic',
     tab: 'peter',

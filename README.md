@@ -26,9 +26,11 @@ agents then build.
 - **Product manager.** One agent per repo reviews the system on a schedule and files concrete proposals as
   GitHub issues.
 - **Peter, from idea to epic.** Talk an idea through with Peter, the PM. He vets it (build, refine or drop) and
-  writes the epic's requirements. Tristan, the tech lead, writes a spec from those requirements and the code. Once
-  you approve the spec, Damian, the delivery lead, files the epic and its tickets, and engineering streams pick them
-  up as their dependencies merge.
+  writes the epic's requirements. Tristan, the tech lead, writes a spec from those requirements and the code.
+- **Damian, the delivery lead.** He turns the approved spec into a ticket plan for you to review, then owns the
+  epic until it ships: he unblocks stuck tickets, keeps the plan honest, posts status updates on the epic, and checks
+  the shipped work against Peter's requirements. A script watches the tickets; Damian only runs when it finds a new
+  problem, so he never sits polling on your tokens.
 - **Agents never poll.** Watching PRs, checking Jira and GitHub, and collecting feedback are all scripts or plain
   server code. Agents get what they need in files.
 - **A configurable workflow.** Plan → Implement → Review → Fix findings → Validation → Create PR → Watch PR ⇄
@@ -58,8 +60,17 @@ where the idea stands and who has it next. The document panel holds the verdict,
   <img alt="Peter tab: the ideas list, a chat with Peter ending in a Build it verdict, and Tristan's spec waiting for approval" src="docs/screenshots/peter-light.png">
 </picture>
 
-Once the spec is approved, the epic and its tickets are filed in GitHub, Jira or as local tasks. The Epic & tickets
-tab tracks each ticket's engineering stream, its PR, and what it is waiting on.
+Once you approve the spec, Damian drafts the ticket plan. Nothing is filed until you approve it. You can rename,
+re-lane or remove tickets, change what each one needs, add your own, or send the plan back to him with feedback.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/damian-plan-dark.png">
+  <img alt="Damian's ticket plan under review: five editable tickets with lanes and dependencies, Revise with feedback and Approve plan" src="docs/screenshots/damian-plan-light.png">
+</picture>
+
+After the epic and tickets are filed, the Epic & tickets tab tracks each ticket's stream and PR, plus Damian's latest
+status update and what he did about it. When he needs something only you can do, such as a review, a decision or a
+CI fix, he says so in the chat and in a notification.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/peter-epic-dark.png">
@@ -215,13 +226,34 @@ by side.
 3. **Spec.** Tristan, the tech lead, explores the codebase and writes a technical spec: current state with file paths,
    proposed design, changes by area, testing, rollout and risks. Revise it with feedback (the same session revises
    it) or edit it by hand.
-4. **Approve.** Damian, the delivery lead, breaks the spec into small, independently mergeable tickets with lanes and
-   dependencies, as JSON. Plain server code then files the epic and tickets. On **GitHub** that means an `epic`
-   issue with a task list, plus tickets labelled `ama-epic` and their lane. On **Jira** it means an Epic with
-   Bug/Story/Task children. Otherwise they become **local tasks**.
-5. **Engineering.** Every minute the server claims tickets whose dependencies are merged, up to the idea's
-   *tickets in flight* setting. Each becomes a normal stream in its own worktree on your runtime (cloud by default).
-   Autopilot lanes leave epic tickets alone. The idea is marked shipped when every ticket is merged or done.
+4. **Plan.** When you approve the spec, Damian, the delivery lead, breaks it into small, independently mergeable
+   tickets with lanes and dependencies. You review the plan: edit it, revise it with feedback, or go back to the
+   spec.
+5. **File.** When you approve the plan, plain server code files the epic and tickets. On **GitHub** that means an
+   `epic` issue with a task list that stays in step with the tickets, plus tickets labelled `ama-epic` and their
+   lane. On **Jira** it means an Epic with Bug/Story/Task children. Otherwise they become **local tasks**.
+6. **Engineering.** Every minute the server claims tickets whose dependencies are merged or dropped, up to the
+   idea's *tickets in flight* setting. Each becomes a normal stream in its own worktree on your runtime (cloud by
+   default). Autopilot lanes leave epic tickets alone.
+7. **Delivery.** A watcher in plain code (no agent, no tokens) runs every minute:
+   - It writes routine **status updates** itself from the ticket states, at most every 24h and only when something
+     changed, and posts them on the epic.
+   - It wakes **Damian** only for a **new** problem: a ticket that needs attention, failed to start, had its PR
+     closed, or has stalled (6h by default). Each problem wakes him once, and at most 4 times a day per epic. Past
+     the cap, the watcher notifies you instead.
+   - Damian acts through a fixed set of actions that the server carries out:
+     - **retry** a stuck ticket with guidance for its agent (2 retries per ticket)
+     - **rescope** a ticket that hasn't started
+     - **add** a ticket, for example to split one that's too big
+     - **drop** a ticket that's no longer needed
+     - **escalate** to you what only a person can do
+   - He then posts a status update with a health rating (on track, at risk or off track).
+   - You can also ask him to check in, with a note.
+8. **Close-out.** When every ticket is merged or dropped, Damian reads the default branch with the merged work and
+   checks each requirement (met, partial or missing). He files follow-up tickets for real gaps (one round by
+   default), and closes the epic with a report when it's done.
+
+All of Damian's limits can be changed per epic under *Damian's settings*.
 
 Peter, Tristan and Damian run on this machine with `--disallowedTools Edit Write NotebookEdit`, because their replies have
 to come back into the dashboard. They never change code. They use the product manager's model from Autopilot
@@ -229,6 +261,7 @@ settings.
 
 ### Agents never poll
 Everything that polls or fetches from Jira and GitHub is a script or server code:
+- Damian's epic watcher reads ticket and stream state in code and only starts Damian for new problems.
 - **Watch PR** always runs a script (`scripts/watch-pr.sh` by default) and can't be switched to an agent.
 - The background checks for merged PRs, finished tickets and cloud completion call the APIs or git directly.
 - `scripts/fetch-ticket.mjs` writes the ticket's description and comments to `.all-my-agents/TICKET.md` before
