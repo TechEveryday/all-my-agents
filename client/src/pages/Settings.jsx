@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, useApi } from '../api.js';
 import { toast } from '../App.jsx';
 import { Field, ModelSelect, Spinner } from '../components/ui.jsx';
-import { FolderIcon, PlusIcon, RefreshIcon, TrashIcon } from '../components/Icons.jsx';
+import { PlusIcon, RefreshIcon, TrashIcon } from '../components/Icons.jsx';
+import FolderInput from '../components/FolderInput.jsx';
 
 export default function Settings({ tick, onSaved }) {
   return (
@@ -16,22 +17,6 @@ export default function Settings({ tick, onSaved }) {
   );
 }
 
-function FolderInput({ value, onChange, prompt }) {
-  const choose = async () => {
-    try {
-      const r = await api('/system/choose-folder', { method: 'POST', body: { prompt } });
-      if (r.path) onChange(r.path);
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-  };
-  return (
-    <div className="input-row">
-      <input className="mono" value={value || ''} onChange={(e) => onChange(e.target.value)} placeholder="/Users/you/repos" />
-      <button type="button" className="btn" onClick={choose}><FolderIcon width={15} height={15} /> Choose folder</button>
-    </div>
-  );
-}
 
 function Workplace({ tick, onSaved }) {
   const settings = useApi('/settings', [tick]);
@@ -60,10 +45,10 @@ function Workplace({ tick, onSaved }) {
       <div className="card-head"><div className="card-title"><h2>Workplace</h2></div></div>
       <div className="stack-sm">
         <Field label="Repos folder" hint={repos.data ? `${repos.data.repos.length} git repositor${repos.data.repos.length === 1 ? 'y' : 'ies'} found` : 'Where all of your repos/projects live locally'}>
-          <FolderInput value={s.reposRoot} prompt="Choose the folder that holds your repos" onChange={(reposRoot) => save({ reposRoot })} />
+          <FolderInput label="Choose folder" placeholder="/Users/you/repos" value={s.reposRoot} prompt="Choose the folder that holds your repos" onChange={(reposRoot) => save({ reposRoot })} />
         </Field>
         <Field label="Worktrees folder" hint="Each claimed ticket gets a git worktree here, under <repo>/<ticket>">
-          <FolderInput value={s.worktreesRoot} prompt="Choose where to create worktrees" onChange={(worktreesRoot) => save({ worktreesRoot })} />
+          <FolderInput label="Choose folder" placeholder="/Users/you/.all-my-agents/worktrees" value={s.worktreesRoot} prompt="Choose where to create worktrees" onChange={(worktreesRoot) => save({ worktreesRoot })} />
         </Field>
 
         <div className="checks">

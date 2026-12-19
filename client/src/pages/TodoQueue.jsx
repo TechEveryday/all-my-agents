@@ -3,7 +3,8 @@ import { LaneChip } from './Streams.jsx';
 import { api, useApi, useEvent } from '../api.js';
 import { toast } from '../App.jsx';
 import { Empty, Field, Modal, Spinner, Tabs } from '../components/ui.jsx';
-import { ExternalIcon, GearIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx';
+import { ExternalIcon, FolderIcon, GearIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx';
+import FolderInput, { parseGithubRepo } from '../components/FolderInput.jsx';
 
 export default function TodoQueue({ tick, onClaimed }) {
   const sources = useApi('/sources', [tick]);
@@ -215,6 +216,12 @@ export default function TodoQueue({ tick, onClaimed }) {
   );
 }
 
+function repoHint(value) {
+  if (!value) return 'Paste the repo URL from your browser, or owner/name';
+  const r = parseGithubRepo(value);
+  return r ? (r === value ? undefined : `Saved as ${r}`) : 'Not a GitHub repository URL';
+}
+
 function SourcesModal({ sources, jiraConfigured, repos, onClose, onSaved }) {
   const [list, setList] = useState(sources.map((s) => ({ ...s })));
   const [saving, setSaving] = useState(false);
@@ -224,8 +231,13 @@ function SourcesModal({ sources, jiraConfigured, repos, onClose, onSaved }) {
   const save = async () => {
     setSaving(true);
     try {
-      const cleaned = list.map((s) => (s.type === 'github' && !s.label ? { ...s, label: `GH - ${(s.repo || '').split('/')[1] || 'repo'}` } : s));
-      if (cleaned.some((s) => s.type === 'github' && !/^[\w.-]+\/[\w.-]+$/.test(s.repo))) throw new Error('GitHub sources need a repository like owner/name');
+      const bad = list.find((s) => s.type === 'github' && !parseGithubRepo(s.repo));
+      if (bad) throw new Error(`“${bad.repo || ''}” isn't a GitHub repository. Paste the repo's URL or owner/name.`);
+      const cleaned = list.map((s) => {
+        if (s.type !== 'github') return s;
+        const repo = parseGithubRepo(s.repo);
+        return { ...s, repo, label: s.label || `GH - ${repo.split('/')[1]}` };
+      });
       onSaved(await api('/sources', { method: 'PUT', body: { sources: cleaned } }));
     } catch (err) {
       toast(err.message, 'error');
@@ -264,15 +276,20 @@ function SourcesModal({ sources, jiraConfigured, repos, onClose, onSaved }) {
           </div>
           <div className="grid-2">
             <Field label="Tab name">
-              <input value={s.label} placeholder={s.type === 'github' ? `GH - ${(s.repo || 'repo').split('/').pop()}` : 'Jira'} onChange={(e) => update(i, { label: e.target.value })} />
+              <input value={s.label} placeholder={s.type === 'github' ? `GH - ${(parseGithubRepo(s.repo) || 'repo').split('/').pop()}` : 'Jira'} onChange={(e) => update(i, { label: e.target.value })} />
             </Field>
             {s.type === 'jira' ? (
               <Field label="Project key" hint="Used for the default JQL">
                 <input value={s.project} placeholder="PROJ" onChange={(e) => update(i, { project: e.target.value.toUpperCase() })} />
               </Field>
             ) : (
-              <Field label="Repository">
-                <input value={s.repo} placeholder="owner/name" onChange={(e) => update(i, { repo: e.target.value.trim() })} />
+              <Field label="Repository" hint={repoHint(s.repo)}>
+                <input
+                  value={s.repo}
+                  placeholder="https://github.com/owner/name or owner/name"
+                  onChange={(e) => update(i, { repo: e.target.value.trim() })}
+                  onBlur={() => { const r = parseGithubRepo(s.repo); if (r && r !== s.repo) update(i, { repo: r }); }}
+                />
               </Field>
             )}
             {s.type === 'jira' ? (
@@ -284,8 +301,27 @@ function SourcesModal({ sources, jiraConfigured, repos, onClose, onSaved }) {
                 <input value={s.labels} placeholder="good first issue,bug" onChange={(e) => update(i, { labels: e.target.value })} />
               </Field>
             )}
-            <Field label="Local repo" hint={s.type === 'jira' ? 'Folder in your repos folder where claimed tickets get a worktree' : 'Defaults to the repo name in your repos folder'}>
-              <input list="repo-names" value={s.localRepo} placeholder={s.type === 'github' ? (s.repo || '').split('/')[1] || 'repo-folder' : 'repo-folder'} onChange={(e) => update(i, { localRepo: e.target.value })} />
+            <Field
+              label="Local repo"
+              hint={s.type === 'jira'
+                ? 'The clone where claimed tickets get a worktree: browse to it, or type a folder name in your repos folder'
+                : 'Your clone of this repo: browse to it, or leave empty to use the folder with the repo\'s name in your repos folder'}
+            >
+              <FolderInput
+                list="repo-names"
+                value={s.localRepo}
+                inspect
+                prompt="Choose the local clone of this repository"
+                placeholder={s.type === 'github' ? (parseGithubRepo(s.repo) || '').split('/')[1] || 'repo-folder' : 'repo-folder'}
+                onChange={(localRepo) => update(i, { localRepo })}
+                onPicked={(r) => {
+                  if (!r.isRepo) return toast(`${r.path} isn't a git repository. Pick the folder that contains .git.`, 'error');
+                  if (s.type !== 'github' || !r.ghRepo) return;
+                  const current = parseGithubRepo(s.repo);
+                  if (!current) update(i, { repo: r.ghRepo });
+                  else if (current.toLowerCase() !== r.ghRepo.toLowerCase()) toast(`Heads up: that folder is a clone of ${r.ghRepo}, not ${current}.`, 'error');
+                }}
+              />
             </Field>
           </div>
         </div>
@@ -337,6 +373,16 @@ function AddOtherModal({ repos, onClose, onAdded }) {
 
 function RepoPicker({ message, repos, onClose, onPick }) {
   const [repo, setRepo] = useState(repos?.[0] || '');
+  const browse = async () => {
+    try {
+      const r = await api('/system/choose-folder', { method: 'POST', body: { prompt: 'Choose the local clone to work in', inspect: true } });
+      if (!r.path) return;
+      if (!r.isRepo) return toast(`${r.path} isn't a git repository. Pick the folder that contains .git.`, 'error');
+      setRepo(r.path);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
   return (
     <Modal
       title="Which repository?"
@@ -349,15 +395,17 @@ function RepoPicker({ message, repos, onClose, onPick }) {
       }
     >
       <p>{message}. The branch and worktree will be created from this repository.</p>
-      {repos?.length ? (
-        <Field label="Repository">
+      <Field label="Repository" hint="A repo in your repos folder, or browse to a clone anywhere on this machine">
+        <div className="input-row">
           <select value={repo} onChange={(e) => setRepo(e.target.value)}>
-            {repos.map((r) => <option key={r} value={r}>{r}</option>)}
+            {!repo && <option value="">— choose —</option>}
+            {repo && !repos?.includes(repo) && <option value={repo}>{repo}</option>}
+            {(repos || []).map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
-        </Field>
-      ) : (
-        <p className="warn-text">No git repositories found in your repos folder. Set it in Settings › Workplace.</p>
-      )}
+          <button type="button" className="btn" onClick={browse}><FolderIcon width={15} height={15} /> Browse…</button>
+        </div>
+      </Field>
+      {!repos?.length && <p className="warn-text">No git repositories found in your repos folder. Browse to one, or set the folder in Settings › Workplace.</p>}
       <p className="muted small"><ExternalIcon /> Tip: set a default "Local repo" on the source (gear icon) to skip this question.</p>
     </Modal>
   );
