@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { shellFor, killTree, IS_WIN } from './proc.js';
 import { state, save, getStream, updateStream, appendActivity } from './store.js';
 
 const apps = new Map(); // streamId -> child
@@ -71,11 +72,12 @@ export async function launchApp(streamId, command, { remember } = {}) {
   const port = await freePort();
   const log = (text, kind = 'log') => appendActivity(streamId, { kind, step: 'App', text });
   log(`$ ${command}  (in ${s.worktreePath}, PORT=${port})`, 'step');
-  const shell = process.env.SHELL || '/bin/zsh';
-  const child = spawn(shell, ['-lc', command], {
+  const sh = shellFor(command);
+  const child = spawn(sh.cmd, sh.args, {
     cwd: s.worktreePath,
     env: { ...process.env, PORT: String(port), FORCE_COLOR: '0', BROWSER: 'none' },
-    detached: true,
+    detached: !IS_WIN,
+    windowsHide: true,
   });
   apps.set(streamId, child);
   updateStream(streamId, { app: { running: true, command, port, url: null, pid: child.pid, startedAt: new Date().toISOString() } });
@@ -116,7 +118,7 @@ export function stopApp(streamId) {
     if (s?.app?.running) updateStream(streamId, { app: { ...s.app, running: false } });
     return false;
   }
-  try { process.kill(-child.pid, 'SIGTERM'); } catch { try { child.kill('SIGTERM'); } catch { /* gone */ } }
+  killTree(child);
   return true;
 }
 

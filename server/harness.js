@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { exec, runTracked } from './proc.js';
+import { exec, runTracked, IS_WIN, nativePath } from './proc.js';
 import { state } from './store.js';
 
 const HOME = os.homedir();
@@ -12,27 +12,39 @@ export const HARNESSES = {
   claude: {
     label: 'Claude Code',
     bins: ['claude'],
-    candidates: [`${HOME}/.local/bin/claude`, `${HOME}/.claude/local/claude`, '/opt/homebrew/bin/claude', '/usr/local/bin/claude'],
+    candidates: IS_WIN
+      ? [path.join(HOME, '.local', 'bin', 'claude.exe'), path.join(HOME, '.claude', 'local', 'claude.exe'), process.env.APPDATA && path.join(process.env.APPDATA, 'npm', 'claude.cmd')].filter(Boolean)
+      : [`${HOME}/.local/bin/claude`, `${HOME}/.claude/local/claude`, '/opt/homebrew/bin/claude', '/usr/local/bin/claude'],
     models: ['fable', 'opus', 'sonnet', 'haiku', 'claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
     efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   },
   cursor: {
     label: 'Cursor Agent',
     bins: ['cursor-agent', 'agent'],
-    candidates: [`${HOME}/.local/bin/cursor-agent`, '/opt/homebrew/bin/cursor-agent', '/usr/local/bin/cursor-agent'],
+    candidates: IS_WIN
+      ? [path.join(HOME, '.local', 'bin', 'cursor-agent.exe'), process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'cursor-agent', 'cursor-agent.cmd')].filter(Boolean)
+      : [`${HOME}/.local/bin/cursor-agent`, '/opt/homebrew/bin/cursor-agent', '/usr/local/bin/cursor-agent'],
     models: ['auto'],
     efforts: [],
   },
   codex: {
     label: 'Codex',
     bins: ['codex'],
-    candidates: ['/opt/homebrew/bin/codex', '/usr/local/bin/codex'],
+    candidates: IS_WIN
+      ? [process.env.APPDATA && path.join(process.env.APPDATA, 'npm', 'codex.cmd')].filter(Boolean)
+      : ['/opt/homebrew/bin/codex', '/usr/local/bin/codex'],
     models: ['gpt-5-codex', 'gpt-5'],
     efforts: ['low', 'medium', 'high'],
   },
 };
 
 async function which(bin) {
+  if (IS_WIN) {
+    // Ask Windows itself: a Git Bash shell would answer with /c/... paths Node can't start.
+    const r = await exec('where', [bin], { timeout: 10000 });
+    const hits = r.ok ? r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
+    return hits.find((h) => /\.exe$/i.test(h)) || hits.find((h) => /\.(cmd|bat)$/i.test(h)) || '';
+  }
   // Use a login shell so nvm/homebrew PATH additions are visible.
   const shell = process.env.SHELL || '/bin/zsh';
   const r = await exec(shell, ['-lc', `command -v ${bin}`], { timeout: 10000 });
@@ -48,6 +60,7 @@ export async function detect(id) {
     if (found) break;
   }
   if (!found) found = h.candidates.find((c) => fs.existsSync(c)) || '';
+  found = nativePath(found);
   let version = '';
   if (found) {
     const v = await exec(found, ['--version'], { timeout: 15000 });
@@ -58,7 +71,8 @@ export async function detect(id) {
 }
 
 export function binFor(id) {
-  return state.harnesses[id]?.path || HARNESSES[id].bins[0];
+  // nativePath also repairs a /c/Users/... path saved by an older version on Windows.
+  return nativePath(state.harnesses[id]?.path) || HARNESSES[id].bins[0];
 }
 
 const modelCache = {};

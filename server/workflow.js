@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { state, getStream, updateStream, appendActivity, DEFAULT_STEPS, PREFETCH } from './store.js';
 import { runAgent, parseModel } from './harness.js';
-import { exec, runTracked, killStream, isStreamBusy } from './proc.js';
+import { exec, runTracked, killStream, isStreamBusy, shellFor, shellPath } from './proc.js';
 import { APP_ROOT, expandHome } from './paths.js';
 import { git, removeWorktree } from './git.js';
 import { bus } from './events.js';
@@ -73,11 +73,11 @@ export function resolveScript(cmd, s) {
   const [first, ...rest] = cmd.trim().split(/\s+/);
   const expanded = expandHome(first);
   let resolved = cmd;
-  if (path.isAbsolute(expanded)) resolved = [expanded, ...rest].join(' ');
+  if (path.isAbsolute(expanded)) resolved = [shellPath(expanded), ...rest].join(' ');
   else if (s?.worktreePath && fs.existsSync(path.join(s.worktreePath, expanded))) resolved = cmd;
-  else if (fs.existsSync(path.join(APP_ROOT, expanded))) resolved = [path.join(APP_ROOT, expanded), ...rest].join(' ');
+  else if (fs.existsSync(path.join(APP_ROOT, expanded))) resolved = [shellPath(path.join(APP_ROOT, expanded)), ...rest].join(' ');
   // Node scripts run on the server's own node, whatever the login shell's PATH has.
-  if (/\.m?js$/.test(first)) resolved = `${JSON.stringify(process.execPath)} ${resolved}`;
+  if (/\.m?js$/.test(first)) resolved = `${shellPath(process.execPath)} ${resolved}`;
   return resolved;
 }
 
@@ -104,9 +104,9 @@ function scriptEnv(s) {
 export async function runScript(s, cmd, stepTitle) {
   const resolved = resolveScript(cmd, s);
   log(s.id, { kind: 'system', step: stepTitle, text: `$ ${resolved}` });
-  const shell = process.env.SHELL || '/bin/zsh';
   const tail = [];
-  const res = await runTracked(shell, ['-lc', resolved], {
+  const sh = shellFor(resolved);
+  const res = await runTracked(sh.cmd, sh.args, {
     cwd: s.worktreePath,
     streamId: s.id,
     env: scriptEnv(s),
