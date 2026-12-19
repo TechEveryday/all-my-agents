@@ -16,7 +16,7 @@ import { fixture } from './fixtures.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const OUT = path.join(ROOT, 'docs/screenshots');
-const CHROME = process.env.CHROME_PATH || {
+const CHROME = process.env.CHROME_PATH || (process.platform === 'linux' && fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : null) || {
   darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   win32: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   linux: '/usr/bin/google-chrome',
@@ -39,13 +39,14 @@ async function serveBuild() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function open(page, base, { tab, rail = null }) {
+async function open(page, base, { tab, rail = null, workflowView = 'visual' }) {
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.evaluate((t, r) => {
+  await page.evaluate((t, r, v) => {
     localStorage.setItem('ama-page', t);
+    localStorage.setItem('ama-workflow-view', v);
     if (r) localStorage.setItem('ama-rail', r);
     else localStorage.removeItem('ama-rail');
-  }, tab, rail);
+  }, tab, rail, workflowView);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('main .card');
   await sleep(700); // let data land and the rail's slide-in finish
@@ -53,7 +54,8 @@ async function open(page, base, { tab, rail = null }) {
 
 const SHOTS = [
   { name: 'my-work', tab: 'work', fullPage: true },
-  { name: 'agent-activity', tab: 'work', rail: 's-398' },
+  { name: 'agent-activity', tab: 'work', rail: 's-bug-7c1f' },
+  { name: 'autopilot', tab: 'autopilot', fullPage: true },
   {
     name: 'actions-menu',
     tab: 'work',
@@ -77,13 +79,20 @@ const SHOTS = [
       });
     },
   },
-  { name: 'workflow', tab: 'workflow', fullPage: true },
+  {
+    name: 'workflow',
+    tab: 'workflow',
+    fullPage: true,
+    // Select Review so the editor panel under the diagram is shown.
+    prepare: async (page) => { await page.$eval('[aria-label^="Review:"]', (el) => el.click()); await sleep(200); },
+  },
+  { name: 'workflow-table', tab: 'workflow', workflowView: 'table', fullPage: true },
   { name: 'pull-requests', tab: 'prs', fit: true },
   { name: 'settings', tab: 'settings', fullPage: true },
 ];
 
 const server = await serveBuild();
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--hide-scrollbars'] });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--hide-scrollbars', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])] });
 fs.mkdirSync(OUT, { recursive: true });
 
 try {
