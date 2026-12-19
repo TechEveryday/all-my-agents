@@ -80,6 +80,7 @@ export default function Streams({ streams, steps = [], loading, error, onOpen, o
       meta={<>
         {loading && <Spinner />}
         <span className="muted small">{open.length} active · ${total.toFixed(2)} spent</span>
+        {error && <span className="badge tone-red" title={error}>Error</span>}
       </>}
     >
       {error && <div className="alert">{error}</div>}

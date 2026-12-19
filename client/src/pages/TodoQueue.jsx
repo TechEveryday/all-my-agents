@@ -80,7 +80,12 @@ export default function TodoQueue({ tick, onClaimed }) {
       <Section
         id="work.todo"
         title="To Do"
-        meta={todos.loading && <Spinner />}
+        meta={<>
+          {todos.loading && <Spinner />}
+          {errors.length > 0 && <span className="badge tone-red" title={errors.map((e) => `${e.label}: ${e.error}`).join('\n')}>{errors.length} source error{errors.length === 1 ? '' : 's'}</span>}
+        </>}
+        // Claim/Remove stay in the header, so don't let them act on rows you can't see.
+        onToggle={(collapsed) => collapsed && setSelected(new Set())}
         actions={
           <div className="toolbar">
             {selectedVisible.length > 0 && (

@@ -219,6 +219,7 @@ function IdeaView({ idea, onOpenRail }) {
     if (!window.confirm(`Delete “${idea.title}”? Its epic and tickets, if any, are left alone.`)) return;
     await api(`/ideas/${idea.id}`, { method: 'DELETE' }).catch((e) => toast(e.message, 'error'));
   };
+  // One key for every idea: hiding the progress steps is a layout preference, not per idea.
   const [headCollapsed, toggleHead] = useCollapsed('peter.idea');
   const stepperId = useId();
 
@@ -228,7 +229,7 @@ function IdeaView({ idea, onOpenRail }) {
         <div className="idea-head-top">
           <div>
             <div className="eyebrow">{idea.ghRepo || idea.repo}{idea.costUsd ? ` · $${idea.costUsd.toFixed(2)}` : ''}</div>
-            <h2><CollapseToggle collapsed={headCollapsed} onToggle={toggleHead} controls={stepperId}>{idea.title}</CollapseToggle></h2>
+            <h2><CollapseToggle collapsed={headCollapsed} onToggle={toggleHead} controls={stepperId} label={`${idea.title}: progress steps`}>{idea.title}</CollapseToggle></h2>
           </div>
           <div className="idea-head-actions">
             {idea.stage === 'dropped'
@@ -305,6 +306,14 @@ function Chat({ idea, messages, working, act }) {
           <h3><CollapseToggle collapsed={collapsed} onToggle={toggle} controls={bodyId}>Peter</CollapseToggle></h3>
           <span className="muted small">Product manager · reads the code, never changes it</span>
         </div>
+        {collapsed && working && (
+          <span className="chat-working muted small"><Spinner /> {RUNNING_LABEL[idea.running] || 'Working…'}</span>
+        )}
+        {collapsed && working && (
+          <button className="btn sm danger-soft" onClick={() => api(`/ideas/${idea.id}/stop`, { method: 'POST' })}>
+            <StopIcon width={13} height={13} /> Stop
+          </button>
+        )}
         {tools > 0 && !collapsed && (
           <label className="toggle-chip chip">
             <input type="checkbox" checked={showTools} onChange={(e) => setShowTools(e.target.checked)} /> {tools} code look-ups
@@ -458,8 +467,8 @@ function Documents({ idea, streams, defaults, working, act, edit, onOpenRail }) 
           className="icon-btn sm doc-collapse"
           aria-expanded={!collapsed}
           aria-controls={bodyId}
-          aria-label={collapsed ? 'Expand documents' : 'Collapse documents'}
-          title={collapsed ? 'Expand' : 'Collapse'}
+          aria-label="Documents"
+          title="Show or hide the documents"
           onClick={toggle}
         >
           <ChevronIcon className={`collapse-chevron ${collapsed ? '' : 'open'}`} width={16} height={16} />

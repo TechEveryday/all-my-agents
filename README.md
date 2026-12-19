@@ -151,6 +151,7 @@ sessions you also need the [Claude Code](https://code.claude.com) CLI signed in 
 npm install
 npm run dev        # http://localhost:4317, server restarts on change, UI hot-reloads
 npm start          # production build + server
+npm test           # unit tests (node --test)
 ```
 
 The server binds to `127.0.0.1` only, because it holds your tokens and starts agents for you.
@@ -285,5 +286,7 @@ Everything that polls or fetches from Jira and GitHub is a script or server code
 - **Pull Requests** lists your open PRs and PRs waiting on your review, with Approve, Merge (when mergeable) and
   **Fix it**, which runs Resolve PR Feedback on that PR's branch.
 - The header's **✕** kills every agent and script running on this machine, and **↻** refetches everything.
+- Every section on every tab collapses from the chevron in its heading. Its switches and buttons stay in reach, and
+  each section remembers whether it was collapsed in this browser.
 
 State lives in `data/` (git-ignored): `state.json` plus one `activity/<stream>.jsonl` log per stream.

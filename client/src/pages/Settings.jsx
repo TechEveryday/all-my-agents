@@ -237,10 +237,13 @@ function Harnesses({ tick, onSaved }) {
     <Section
       id="settings.harnesses"
       title="Agent harnesses"
-      meta={<span className="muted small">Installed CLIs that run your workflow steps. Their models show up in the Workflow tab.</span>}
+      meta={<>
+        {!list && <Spinner />}
+        <span className="muted small">Installed CLIs that run your workflow steps. Their models show up in the Workflow tab.</span>
+      </>}
       actions={<button className="btn" onClick={detect} disabled={detecting}><RefreshIcon width={15} height={15} /> {detecting ? 'Detecting…' : 'Auto-detect'}</button>}
     >
-      {!list ? <Spinner /> : (
+      {list && (
         <div className="table-wrap">
           <table className="table">
             <thead>

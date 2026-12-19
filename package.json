@@ -12,7 +12,7 @@
     "build": "vite build",
     "start": "vite build && node server/index.js",
     "screenshots": "node tools/screenshots/capture.mjs",
-    "test": "node --test client/src/*.test.js"
+    "test": "node --test"
   },
   "dependencies": {
     "express": "^4.21.2",

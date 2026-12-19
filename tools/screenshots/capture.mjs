@@ -47,6 +47,8 @@ async function open(page, base, { tab, rail = null, workflowView = 'visual', ide
     localStorage.setItem('ama-workflow-view', v);
     if (r) localStorage.setItem('ama-rail', r);
     else localStorage.removeItem('ama-rail');
+    // Every shot starts with all sections expanded.
+    for (const k of Object.keys(localStorage)) if (k.startsWith('ama-collapsed:')) localStorage.removeItem(k);
   }, tab, rail, workflowView, idea);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('main .card');

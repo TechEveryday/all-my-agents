@@ -2,25 +2,29 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronIcon, XIcon } from './Icons.jsx';
 import { defaultStorage, readCollapsed, writeCollapsed } from '../collapse.js';
 
-/** Collapsed state for the section `id`, remembered across reloads. Returns [collapsed, toggle, setCollapsed]. */
+/**
+ * Collapsed state for the section `id`, remembered across reloads. Returns [collapsed, toggle, setCollapsed].
+ * `id` must be stable for the component's lifetime (give a component a `key` if its id can change).
+ */
 export function useCollapsed(id, defaultCollapsed = false) {
   const [collapsed, setState] = useState(() => readCollapsed(defaultStorage(), id, defaultCollapsed));
   // Only an explicit change is stored, so a section nobody touched keeps following its default.
-  // (Writing inside the updater is idempotent, so StrictMode's double call is harmless.)
-  const setCollapsed = useCallback(
-    (next) =>
-      setState((c) => {
-        const v = typeof next === 'function' ? next(c) : Boolean(next);
-        writeCollapsed(defaultStorage(), id, v);
-        return v;
-      }),
-    [id],
-  );
+  const touched = useRef(false);
+  useEffect(() => {
+    if (touched.current) writeCollapsed(defaultStorage(), id, collapsed);
+  }, [id, collapsed]);
+  const setCollapsed = useCallback((next) => {
+    touched.current = true;
+    setState((c) => (typeof next === 'function' ? next(c) : Boolean(next)));
+  }, []);
   const toggle = useCallback(() => setCollapsed((c) => !c), [setCollapsed]);
   return [collapsed, toggle, setCollapsed];
 }
 
-/** The clickable part of a collapsible section's heading. Put it inside the heading element, around the title text only. */
+/**
+ * The clickable part of a collapsible section's heading. Put it inside the heading element, around the title text only.
+ * `aria-expanded` carries the state; pass `label` only when the title alone doesn't say what the toggle hides.
+ */
 export function CollapseToggle({ collapsed, onToggle, controls, label, children, className = '' }) {
   return (
     <button
@@ -29,7 +33,6 @@ export function CollapseToggle({ collapsed, onToggle, controls, label, children,
       aria-expanded={!collapsed}
       aria-controls={controls}
       aria-label={label}
-      title={collapsed ? 'Expand' : 'Collapse'}
       onClick={onToggle}
     >
       <ChevronIcon className={`collapse-chevron ${collapsed ? '' : 'open'}`} width={16} height={16} />
@@ -39,12 +42,17 @@ export function CollapseToggle({ collapsed, onToggle, controls, label, children,
 }
 
 /**
- * A card with a heading that collapses its body. `meta` (counts, spinners) and `actions` (switches, buttons) stay visible
- * when collapsed. The body stays mounted, only hidden, so drafts and filters inside it survive a collapse.
+ * A card with a heading that collapses its body. `meta` (counts, spinners, errors) and `actions` (switches, buttons) stay
+ * visible when collapsed. The body stays mounted, only hidden, so drafts and filters inside it survive a collapse.
+ * `onToggle(collapsed)` is called when the person collapses or expands it.
  */
-export function Section({ id, title, meta, actions, className = 'card', defaultCollapsed = false, children }) {
-  const [collapsed, toggle] = useCollapsed(id, defaultCollapsed);
+export function Section({ id, title, meta, actions, className = 'card', defaultCollapsed = false, onToggle, children }) {
+  const [collapsed, , setCollapsed] = useCollapsed(id, defaultCollapsed);
   const bodyId = `section-${useId()}`;
+  const toggle = () => {
+    setCollapsed(!collapsed);
+    onToggle?.(!collapsed);
+  };
   return (
     <section className={`${className} collapsible ${collapsed ? 'collapsed' : ''}`}>
       <div className="card-head">
