@@ -69,9 +69,12 @@ export default function Workflow({ tick }) {
                   <td>
                     <div className="step-title">{s.title}</div>
                     <div className="muted small">{s.description}</div>
+                    {draft.prefetch?.[s.id] && s.runs !== 'script' && (
+                      <div className="muted xsmall">Before the agent runs: <code>{draft.prefetch[s.id]}</code></div>
+                    )}
                   </td>
                   <td className="col-runs">
-                    <RunsSelect value={s.runs} onChange={(runs) => updateStep(s.id, { runs })} />
+                    <RunsSelect value={s.runs} scriptOnly={s.scriptOnly} onChange={(runs) => updateStep(s.id, { runs })} />
                   </td>
                   <td className="col-skill">
                     <SkillOrScript item={s} skills={enabledSkills} onChange={(patch) => updateStep(s.id, patch)} />
@@ -130,6 +133,7 @@ export default function Workflow({ tick }) {
         <ul className="notes">
           <li><strong>Skill</strong> — the step's model is prompted with the selected skill (or a built-in prompt when set to Default) plus the ticket, branch and worktree.</li>
           <li><strong>Script</strong> — a command run in the worktree with <code>AMA_TICKET_KEY</code>, <code>AMA_BRANCH</code>, <code>AMA_BASE</code>, <code>AMA_WORKTREE</code>, <code>AMA_PR_URL</code> and friends set. Exit code 0 means success.</li>
+          <li><strong>Agents never poll.</strong> Watch PR is always a script, and the data an agent needs from Jira or GitHub is collected by a script first: <code>scripts/fetch-ticket.mjs</code> writes <code>.all-my-agents/TICKET.md</code> before Plan, and <code>scripts/fetch-pr-feedback.sh</code> writes <code>.all-my-agents/PR_FEEDBACK.md</code> before Resolve PR Feedback.</li>
           <li><strong>Watch PR</strong> exits non-zero when checks fail or changes are requested; the stream then runs <strong>Resolve PR Feedback</strong> and watches again (up to the limit in Settings).</li>
           <li>When Watch PR is green the stream moves to <strong>In Code review</strong>.</li>
         </ul>
@@ -138,7 +142,14 @@ export default function Workflow({ tick }) {
   );
 }
 
-function RunsSelect({ value, onChange }) {
+function RunsSelect({ value, onChange, scriptOnly = false }) {
+  if (scriptOnly) {
+    return (
+      <select value="script" disabled title="Polling always runs as a script, never as an agent">
+        <option value="script">Script</option>
+      </select>
+    );
+  }
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="skill">Skill</option>

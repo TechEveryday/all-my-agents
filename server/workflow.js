@@ -2,7 +2,7 @@
 // Fix findings → Validation → Create PR → Watch PR ⇄ Resolve PR Feedback.
 import fs from 'node:fs';
 import path from 'node:path';
-import { state, getStream, updateStream, appendActivity } from './store.js';
+import { state, getStream, updateStream, appendActivity, DEFAULT_STEPS, PREFETCH } from './store.js';
 import { runAgent, parseModel } from './harness.js';
 import { exec, runTracked, killStream, isStreamBusy } from './proc.js';
 import { APP_ROOT, expandHome } from './paths.js';
@@ -36,6 +36,10 @@ function context(s) {
     s.ghRepo ? `GitHub repository: ${s.ghRepo}` : null,
     s.pr ? `Pull request: ${s.pr.url}` : null,
     `Keep notes and scratch files in ./${WORK_DIR}/ (it is git-ignored).`,
+    s.worktreePath && fs.existsSync(path.join(s.worktreePath, WORK_DIR, 'TICKET.md'))
+      ? `The full ticket (description and comments) is in ./${WORK_DIR}/TICKET.md: read it there rather than fetching it from ${{ jira: 'Jira', github: 'GitHub' }[s.ticket.type] || 'Jira or GitHub'}.`
+      : null,
+    'Do not poll or wait on Jira or GitHub (no `gh pr checks --watch`, no sleep loops): the workflow does all polling with scripts.',
   ];
   return lines.filter(Boolean).join('\n');
 }
@@ -48,23 +52,26 @@ function commitInstruction(s) {
 }
 
 const DEFAULT_PROMPTS = {
-  plan: (s) => `Create an implementation plan for this ticket. Read the ticket${s.ticket.type === 'github' ? ' (`gh issue view` works)' : ''}, explore the relevant code, and write a concise step-by-step plan to ./${WORK_DIR}/PLAN.md: files to change, approach, tests to add, and risks. Do not change any code yet. Finish with a short summary of the plan.`,
+  plan: () => `Create an implementation plan for this ticket. Read the ticket (see above), explore the relevant code, and write a concise step-by-step plan to ./${WORK_DIR}/PLAN.md: files to change, approach, tests to add, and risks. Do not change any code yet. Finish with a short summary of the plan.`,
   implement: (s) => `Implement the plan in ./${WORK_DIR}/PLAN.md. Keep changes focused on the ticket, add or update tests, and follow the repo's conventions. ${commitInstruction(s)}`,
   review: (s, harness) => `Review the changes on this branch against origin/${s.base} (\`git diff origin/${s.base}...HEAD\`). Look for bugs, missing tests, security issues and risky changes. Write your findings as a numbered list (file:line, severity, explanation) to ./${WORK_DIR}/review-${harness}.md. Do not modify any code.`,
   fix: (s) => `Review findings for this branch are in ./${WORK_DIR}/review-*.md. For each finding, first decide whether it actually holds up by reading the code — reviewers can be wrong. Fix the findings that are valid, and record every finding with its verdict (fixed / dismissed + why) in ./${WORK_DIR}/FIXES.md. ${commitInstruction(s)}`,
   validate: (s) => `Validate this branch: find the project's test, lint, typecheck and build commands (package.json, Makefile, CI config) and run them. Fix failures caused by this branch. ${commitInstruction(s)} End your reply with exactly one line: \`VALIDATION: PASS\` or \`VALIDATION: FAIL\`.`,
   'create-pr': (s) => `Push branch \`${s.branch}\` and open a pull request against \`${s.base}\` with \`gh pr create\`. Title: "${s.ticket.key}: ${s.ticket.summary}". Summarize the change and link the ticket in the body.`,
-  'watch-pr': () => `Check this branch's pull request with \`gh pr checks --watch\` and \`gh pr view --json mergeable,mergeStateStatus,reviewDecision\`. End your reply with exactly one line: \`PR: GREEN\` if every check passed and it can be merged, otherwise \`PR: NOT READY\` and why.`,
-  'pr-feedback': (s) => `Pull request ${s.pr?.url || 'for this branch'} needs attention. Gather all feedback: failing checks (\`gh pr checks\`, \`gh run view <id> --log-failed\`), review comments and bot comments (\`gh pr view --comments\`, \`gh api repos/${s.ghRepo || '{owner}/{repo}'}/pulls/${s.pr?.number || '<number>'}/comments\`). Validate each piece of feedback, address the valid ones, and explain any you decline. ${commitInstruction(s)} Then push the branch.`,
+  // No 'watch-pr' prompt: Watch PR is script-only, agents never poll a PR.
+  'pr-feedback': (s) => `Pull request ${s.pr?.url || 'for this branch'} needs attention. A script has already collected all of its feedback into ./${WORK_DIR}/PR_FEEDBACK.md: failing checks with log excerpts, merge conflicts, unresolved review threads, reviews, and bot and human comments. Work from that file; do not re-fetch or poll the PR. If you need more of a failing job's log than the excerpt, run \`gh run view --job <id> --log-failed\` once for that job. Validate each piece of feedback, address the valid ones, and explain any you decline. ${commitInstruction(s)} Then push the branch. Do not wait for checks to re-run: Watch PR does that next.`,
 };
 
 export function resolveScript(cmd, s) {
   const [first, ...rest] = cmd.trim().split(/\s+/);
   const expanded = expandHome(first);
-  if (path.isAbsolute(expanded)) return [expanded, ...rest].join(' ');
-  if (s?.worktreePath && fs.existsSync(path.join(s.worktreePath, expanded))) return cmd;
-  if (fs.existsSync(path.join(APP_ROOT, expanded))) return [path.join(APP_ROOT, expanded), ...rest].join(' ');
-  return cmd;
+  let resolved = cmd;
+  if (path.isAbsolute(expanded)) resolved = [expanded, ...rest].join(' ');
+  else if (s?.worktreePath && fs.existsSync(path.join(s.worktreePath, expanded))) resolved = cmd;
+  else if (fs.existsSync(path.join(APP_ROOT, expanded))) resolved = [path.join(APP_ROOT, expanded), ...rest].join(' ');
+  // Node scripts run on the server's own node, whatever the login shell's PATH has.
+  if (/\.m?js$/.test(first)) resolved = `${JSON.stringify(process.execPath)} ${resolved}`;
+  return resolved;
 }
 
 function scriptEnv(s) {
@@ -72,6 +79,10 @@ function scriptEnv(s) {
     AMA_TICKET_KEY: s.ticket.key,
     AMA_TICKET_SUMMARY: s.ticket.summary,
     AMA_TICKET_URL: s.ticket.url || '',
+    AMA_TICKET_TYPE: s.ticket.type || '',
+    AMA_TICKET_DESCRIPTION: s.ticket.description || '',
+    AMA_TICKET_ISSUE_REPO: s.ticket.issueRepo || '',
+    AMA_TICKET_NUMBER: s.ticket.number ? String(s.ticket.number) : '',
     AMA_BRANCH: s.branch,
     AMA_BASE: s.base,
     AMA_WORKTREE: s.worktreePath,
@@ -135,7 +146,20 @@ async function runAgentStep(s, step, modelValue, promptBuilder) {
 }
 
 async function executeStep(s, step) {
+  // Script-only steps (polling) never fall back to an agent, whatever the saved config says.
+  if (step.scriptOnly) return runScript(s, step.script || DEFAULT_STEPS.find((d) => d.id === step.id).script, step.title);
   if (step.runs === 'script' && step.script) return runScript(s, step.script, step.title);
+
+  // Collect what the agent needs from Jira/GitHub with a script, so the agent doesn't fetch it.
+  if (PREFETCH[step.id]) {
+    const pre = await runScript(s, PREFETCH[step.id], step.title);
+    if (pre.killed) return pre;
+    if (!pre.ok) {
+      if (step.id !== 'plan') return { ...pre, ok: false };
+      // The ticket's summary is still in the prompt; planning can go on without the details.
+      log(s.id, { kind: 'error', step: step.title, text: 'Could not fetch the ticket details; planning from the summary only.' });
+    }
+  }
 
   const builder = DEFAULT_PROMPTS[step.id] || (() => step.description);
   if (step.id === 'review' && step.model2) {
@@ -144,7 +168,6 @@ async function executeStep(s, step) {
   }
   const result = await runAgentStep(s, step, step.model || state.settings.defaultModel, builder);
   if (step.id === 'validate' && /VALIDATION:\s*FAIL/i.test(result.text || '')) return { ...result, ok: false };
-  if (step.id === 'watch-pr' && result.ok) return { ...result, ok: /PR:\s*GREEN/i.test(result.text || '') };
   return result;
 }
 

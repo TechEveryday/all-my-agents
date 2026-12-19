@@ -15,9 +15,32 @@ export const DEFAULT_STEPS = [
   { id: 'fix', title: 'Fix findings', description: 'Validate each review finding, then fix the ones that hold up.', runs: 'skill', model: 'claude:opus', effort: 'medium' },
   { id: 'validate', title: 'Validation', description: 'Run the tests and make sure the branch builds as is.', runs: 'skill', model: 'claude:sonnet', effort: 'medium' },
   { id: 'create-pr', title: 'Create PR', description: 'Push the branch and open a pull request.', runs: 'script', script: 'scripts/create-pr.sh', model: 'claude:sonnet', effort: 'low' },
-  { id: 'watch-pr', title: 'Watch PR', description: 'Poll the PR until every check is green and it can be merged.', runs: 'script', script: 'scripts/watch-pr.sh', model: 'claude:sonnet', effort: 'low' },
-  { id: 'pr-feedback', title: 'Resolve PR Feedback', description: 'Address feedback from pipeline jobs, bots and humans.', runs: 'skill', model: 'claude:opus', effort: 'high' },
-].map((s) => ({ skill: '', script: '', model2: '', skip: false, ...s }));
+  // Polling is never done by an agent: Watch PR always runs a script.
+  { id: 'watch-pr', title: 'Watch PR', description: 'Poll the PR until every check is green and it can be merged.', runs: 'script', script: 'scripts/watch-pr.sh', model: 'claude:sonnet', effort: 'low', scriptOnly: true },
+  { id: 'pr-feedback', title: 'Resolve PR Feedback', description: 'Address feedback from pipeline jobs, bots and humans (collected by a script first).', runs: 'skill', model: 'claude:opus', effort: 'high' },
+].map((s) => ({ skill: '', script: '', model2: '', skip: false, scriptOnly: false, ...s }));
+
+/**
+ * Scripts that collect data for an agent step before it runs, so agents never
+ * fetch from or poll Jira/GitHub themselves. They write into the worktree's
+ * scratch dir (./.all-my-agents/).
+ */
+export const PREFETCH = {
+  plan: 'scripts/fetch-ticket.mjs',
+  'pr-feedback': 'scripts/fetch-pr-feedback.sh',
+};
+
+/** Apply the rules saved config can't override (e.g. script-only steps). */
+export function normalizeStep(step) {
+  const d = DEFAULT_STEPS.find((x) => x.id === step.id);
+  if (!d) return step;
+  const out = { ...step, title: d.title, description: d.description, scriptOnly: d.scriptOnly };
+  if (d.scriptOnly) {
+    out.runs = 'script';
+    if (!out.script?.trim()) out.script = d.script;
+  }
+  return out;
+}
 
 function defaults() {
   return {
@@ -65,7 +88,7 @@ function load() {
         ...base.workflow,
         ...saved.workflow,
         // Keep saved step order/config, but make sure every default step exists.
-        steps: DEFAULT_STEPS.map((d) => ({ ...d, ...(saved.workflow?.steps || []).find((s) => s.id === d.id) })),
+        steps: DEFAULT_STEPS.map((d) => normalizeStep({ ...d, ...(saved.workflow?.steps || []).find((s) => s.id === d.id) })),
       },
     };
   } catch (err) {

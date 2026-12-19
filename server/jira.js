@@ -87,3 +87,48 @@ export async function startProgress(key) {
   await jira(`/rest/api/3/issue/${encodeURIComponent(key)}/transitions`, { method: 'POST', body: { transition: { id: t.id } } });
   return true;
 }
+
+/** Plain text from an Atlassian Document Format node (Jira Cloud v3 descriptions and comments). */
+export function adfToText(node) {
+  if (!node) return '';
+  if (typeof node === 'string') return node;
+  const kids = (node.content || []).map(adfToText);
+  switch (node.type) {
+    case 'text': return node.text || '';
+    case 'hardBreak': return '\n';
+    case 'mention': return node.attrs?.text || '@someone';
+    case 'emoji': return node.attrs?.text || node.attrs?.shortName || '';
+    case 'inlineCard': case 'blockCard': return node.attrs?.url || '';
+    case 'paragraph': case 'heading': return `${node.type === 'heading' ? '#'.repeat(node.attrs?.level || 2) + ' ' : ''}${kids.join('')}\n\n`;
+    case 'codeBlock': return `\`\`\`\n${kids.join('')}\n\`\`\`\n\n`;
+    case 'blockquote': return kids.join('').split('\n').map((l) => (l ? `> ${l}` : l)).join('\n');
+    case 'bulletList': case 'orderedList':
+      return kids.map((k, i) => `${node.type === 'orderedList' ? `${i + 1}.` : '-'} ${k.trim().replace(/\n/g, '\n  ')}`).join('\n') + '\n\n';
+    case 'listItem': return kids.join('');
+    case 'tableRow': return `| ${kids.map((k) => k.trim().replace(/\n+/g, ' ')).join(' | ')} |\n`;
+    case 'table': return kids.join('') + '\n';
+    case 'rule': return '---\n\n';
+    default: return kids.join('');
+  }
+}
+
+/** One issue with its description and latest comments, as plain text. */
+export async function getIssue(key) {
+  const fields = 'summary,description,status,issuetype,priority,assignee,reporter,labels,comment';
+  const i = await jira(`/rest/api/3/issue/${encodeURIComponent(key)}?fields=${fields}`);
+  const { base } = config();
+  const f = i.fields || {};
+  return {
+    key: i.key,
+    summary: f.summary || '',
+    url: `${base}/browse/${i.key}`,
+    type: f.issuetype?.name || '',
+    status: f.status?.name || '',
+    priority: f.priority?.name || '',
+    assignee: f.assignee?.displayName || '',
+    reporter: f.reporter?.displayName || '',
+    labels: f.labels || [],
+    description: adfToText(f.description).trim(),
+    comments: (f.comment?.comments || []).slice(-30).map((c) => ({ author: c.author?.displayName || '', created: c.created, body: adfToText(c.body).trim() })),
+  };
+}

@@ -93,6 +93,13 @@ The server binds to `127.0.0.1` only. It holds your tokens and runs agents on yo
   (or a built-in prompt) on the chosen model/effort, or a script. Scripts get `AMA_TICKET_KEY`,
   `AMA_BRANCH`, `AMA_BASE`, `AMA_WORKTREE`, `AMA_REPO_PATH`, `AMA_GH_REPO`, `AMA_PR_NUMBER`, `AMA_PR_URL`.
   The **Commit** row tells every committing step which skill or script to use.
+- **Agents never poll.** Everything that polls or fetches from Jira and GitHub is a script or server code:
+  **Watch PR** always runs a script (`scripts/watch-pr.sh` by default; it can't be switched to an agent),
+  the background checks for merged PRs and finished tickets call the APIs directly, and agent steps get their
+  inputs from a script first. `scripts/fetch-ticket.mjs` writes the ticket's description and comments to
+  `.all-my-agents/TICKET.md` before **Plan**. `scripts/fetch-pr-feedback.sh` writes failing checks (with
+  log excerpts), conflicts, unresolved review threads, reviews and comments to
+  `.all-my-agents/PR_FEEDBACK.md` before **Resolve PR Feedback**. The agent then works from those files.
 - Once Watch PR is green, the stream moves to **In Code review**. With *Automatically pick up tickets*
   on, the next unassigned ticket is claimed when every open stream is in code review.
 - Each stream row shows the ticket's **running agent cost** (hover for a per-step breakdown; a `+`
