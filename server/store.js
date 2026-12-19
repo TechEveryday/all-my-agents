@@ -130,12 +130,23 @@ function load() {
 export const state = load();
 
 let timer = null;
+function write() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2));
+}
 export function save() {
   clearTimeout(timer);
   timer = setTimeout(() => {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2));
+    timer = null;
+    write();
   }, 150);
+}
+/** Write a pending save() now (tests, shutdown). */
+export function flush() {
+  if (!timer) return;
+  clearTimeout(timer);
+  timer = null;
+  write();
 }
 
 // ---- streams -------------------------------------------------------------

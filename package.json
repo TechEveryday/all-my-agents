@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node --watch-path=server server/index.js --dev",
     "build": "vite build",
-    "test": "node --test server/*.test.js",
+    "test": "node --test",
     "start": "vite build && node server/index.js",
     "screenshots": "node tools/screenshots/capture.mjs"
   },

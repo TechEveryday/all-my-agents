@@ -443,7 +443,8 @@ export async function buildTick() {
           continue;
         }
         try {
-          const stream = await claim(item, { repo: idea.repo });
+          // item.repo is the epic's repo unless the task was moved to another one in the To Do queue.
+          const stream = await claim(item, { repo: item.repo || idea.repo });
           idea.tickets[i] = { ...t, streamId: stream.id };
           updateStream(stream.id, { epic: { id: idea.id, key: idea.epic?.key, title: idea.epic?.title }, ...(t.guidance ? { guidance: t.guidance } : {}) });
           appendActivity(stream.id, { kind: 'system', step: 'Claim', text: `Picked up for epic ${idea.epic?.key}: ${idea.epic?.title}` });

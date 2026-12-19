@@ -357,7 +357,9 @@ function OtherTaskModal({ task, repos, onClose, onSaved }) {
     setSaving(true);
     try {
       if (editing) {
-        await api(`/todos/other/${encodeURIComponent(task.id)}`, { method: 'PATCH', body: form });
+        // Send only what changed here, so edits made elsewhere meanwhile aren't overwritten.
+        const changes = Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== (task[k] || '')));
+        await api(`/todos/other/${encodeURIComponent(task.id)}`, { method: 'PATCH', body: changes });
         toast(`Saved ${task.key}`, 'success');
       } else {
         await api('/todos/other', { method: 'POST', body: form });

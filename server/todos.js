@@ -79,12 +79,14 @@ export function addOther({ summary, description, repo }) {
 }
 
 const httpError = (message, status) => Object.assign(new Error(message), { status });
+// Other tasks between the start of claim() and their stream existing: too late to edit.
+const claimingOther = new Set();
 
 /** Edit an Other task while it's still in the queue: summary, notes and repository. */
 export function updateOther(id, patch = {}) {
   const t = state.otherTodos.find((x) => x.id === id);
   if (!t) throw httpError('Task not found — refresh the queue', 404);
-  if (t.done || state.streams.some((s) => s.ticket?.id === id)) throw httpError(`${t.key} is already claimed and can no longer be edited`, 409);
+  if (t.done || claimingOther.has(id) || state.streams.some((s) => s.ticket?.id === id)) throw httpError(`${t.key} is already claimed and can no longer be edited`, 409);
   const changes = {};
   for (const field of ['summary', 'description', 'repo']) {
     if (patch[field] === undefined) continue;
@@ -92,6 +94,7 @@ export function updateOther(id, patch = {}) {
     changes[field] = field === 'summary' ? patch[field].trim() : patch[field];
   }
   if (changes.summary === '') throw httpError('Summary is required', 400);
+  if (Object.entries(changes).every(([k, v]) => t[k] === v)) return t; // nothing changed
   Object.assign(t, changes, { updatedAt: new Date().toISOString() });
   save();
   bus.emit('todos-changed', {});
@@ -124,9 +127,23 @@ export class NeedsRepoError extends Error {
 
 /** Claim one To Do item. `item` is the object from listTodos(). */
 export async function claim(item, { repo } = {}) {
+  if (item.type === 'other') {
+    // `item` may be a copy taken before an edit landed (listTodos can wait on Jira/GitHub): use the saved task.
+    const saved = state.otherTodos.find((t) => t.id === item.id);
+    if (saved) item = { ...item, summary: saved.summary, description: saved.description, repo: saved.repo || item.repo };
+  }
   const src = item.src || state.sources.find((s) => s.id === item.sourceId);
   const repoPath = resolveRepoPath(item, src, repo);
   if (!repoPath) throw new NeedsRepoError(item);
+  const otherId = item.type === 'other' ? item.id : null;
+  if (otherId) claimingOther.add(otherId);
+  let ghRepo;
+  try {
+    ghRepo = await githubSlug(repoPath);
+  } finally {
+    // From here to state.streams.unshift() is synchronous, so the stream exists before any edit can run.
+    if (otherId) claimingOther.delete(otherId);
+  }
 
   const keySlug = slugify(item.key.replace('#', '-'), 30);
   const branch = `${state.settings.branchPrefix || ''}${keySlug}-${slugify(item.summary, 40)}`.replace(/-+$/, '');
@@ -135,7 +152,7 @@ export async function claim(item, { repo } = {}) {
     ticket: { id: item.id, key: item.key, summary: item.summary, url: item.url || '', type: item.type, sourceId: item.sourceId, description: item.description || '', number: item.number, issueRepo: src?.type === 'github' ? src.repo : undefined },
     repoPath,
     repoName: path.basename(repoPath),
-    ghRepo: await githubSlug(repoPath),
+    ghRepo,
     branch,
     base: '',
     worktreePath: '',

@@ -8,10 +8,18 @@ import path from 'node:path';
 // Keep state out of the real ./data before the store loads.
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ama-todos-test-'));
 process.env.AMA_DATA_DIR = dataDir;
+process.env.GIT_CEILING_DIRECTORIES = dataDir; // git in the fake repo below never walks up into a real one
 
-const { state } = await import('./store.js');
+const { state, flush } = await import('./store.js');
 const { bus } = await import('./events.js');
-const { addOther, updateOther, listTodos } = await import('./todos.js');
+const { addOther, updateOther, listTodos, claim } = await import('./todos.js');
+
+// A folder that passes the claim's ".git exists" check; git itself fails on it, so the
+// background worktree step stops at "Claim failed" and never starts an agent.
+const reposRoot = path.join(dataDir, 'repos');
+fs.mkdirSync(path.join(reposRoot, 'fake-repo', '.git'), { recursive: true });
+state.settings.reposRoot = reposRoot;
+state.settings.worktreesRoot = path.join(dataDir, 'worktrees');
 
 beforeEach(() => {
   state.otherTodos = [];
@@ -20,7 +28,8 @@ beforeEach(() => {
 });
 
 after(async () => {
-  await new Promise((r) => setTimeout(r, 300)); // let the debounced save() land before cleaning up
+  await new Promise((r) => setTimeout(r, 500)); // let the failed background claims settle
+  flush();
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
@@ -96,4 +105,42 @@ test('emits todos-changed and the queue shows the edit', async () => {
   assert.equal(emitted, 1);
   const { items } = await listTodos();
   assert.equal(items.find((i) => i.id === t.id).summary, 'After');
+});
+
+test('ignores a PATCH that changes nothing', () => {
+  const t = addOther({ summary: 'Same', description: 'notes' });
+  let emitted = 0;
+  const onChange = () => emitted++;
+  bus.on('todos-changed', onChange);
+  try {
+    updateOther(t.id, { summary: 'Same', description: 'notes' });
+    updateOther(t.id, {});
+  } finally {
+    bus.off('todos-changed', onChange);
+  }
+  assert.equal(emitted, 0);
+  assert.equal(t.updatedAt, undefined);
+});
+
+test('claim uses the saved task, not a copy taken before an edit', async () => {
+  const t = addOther({ summary: 'Old summary', description: 'old', repo: 'fake-repo' });
+  const stale = { ...t, type: 'other', sourceId: 'other' };
+  updateOther(t.id, { summary: 'New summary', description: 'new' });
+  const stream = await claim(stale);
+  assert.equal(stream.ticket.summary, 'New summary');
+  assert.equal(stream.ticket.description, 'new');
+  assert.match(stream.branch, /new-summary/);
+});
+
+test('refuses edits once a claim has started', async () => {
+  const t = addOther({ summary: 'Claim me', repo: 'fake-repo' });
+  const pending = claim({ ...t, type: 'other', sourceId: 'other' });
+  // claim() is now awaiting git, before its stream exists.
+  assert.equal(state.streams.length, 0);
+  assert.throws(() => updateOther(t.id, { summary: 'Too late' }), (err) => err.status === 409);
+  const stream = await pending;
+  assert.equal(stream.ticket.summary, 'Claim me');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(state.streams[0].statusDetail, 'Claim failed'); // fake repo: no worktree, no agent
+  assert.throws(() => updateOther(t.id, { summary: 'Too late' }), (err) => err.status === 409);
 });
