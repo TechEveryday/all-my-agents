@@ -4,7 +4,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { APP_ROOT, SCRIPTS_DIR } from './paths.js';
-import { state, save, getStream, updateStream, readActivity, appendActivity } from './store.js';
+import { state, save, getStream, updateStream, readActivity, appendActivity, normalizeStep, PREFETCH } from './store.js';
 import { sseHandler, bus } from './events.js';
 import { publicEnv, writeEnv, env, ENV_FIELDS } from './env.js';
 import { appCommit, listRepos } from './git.js';
@@ -164,13 +164,13 @@ app.delete('/api/streams/:id', route((req) => {
 }));
 
 // ---- workflow ---------------------------------------------------------------
-app.get('/api/workflow', route(() => state.workflow));
+app.get('/api/workflow', route(() => ({ ...state.workflow, prefetch: PREFETCH })));
 app.put('/api/workflow', route((req) => {
   const byId = Object.fromEntries((req.body.steps || []).map((s) => [s.id, s]));
-  state.workflow.steps = state.workflow.steps.map((s) => ({ ...s, ...pick(byId[s.id], ['runs', 'skill', 'script', 'model', 'model2', 'effort', 'skip']) }));
+  state.workflow.steps = state.workflow.steps.map((s) => normalizeStep({ ...s, ...pick(byId[s.id], ['runs', 'skill', 'script', 'model', 'model2', 'effort', 'skip']) }));
   if (req.body.commit) state.workflow.commit = pick(req.body.commit, ['runs', 'skill', 'script']);
   save();
-  return state.workflow;
+  return { ...state.workflow, prefetch: PREFETCH };
 }));
 app.get('/api/models', route(async () => ({ models: await availableModels() })));
 app.get('/api/scripts', route(() => ({

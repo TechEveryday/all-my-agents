@@ -12,7 +12,7 @@ export const steps = [
   { id: 'fix', title: 'Fix findings', description: 'Validate each review finding, then fix the ones that hold up.', runs: 'skill', skill: '', script: '', model: 'claude:opus', model2: '', effort: 'medium', skip: false },
   { id: 'validate', title: 'Validation', description: 'Run the tests and make sure the branch builds as is.', runs: 'script', skill: '', script: 'npm test && npm run build', model: 'claude:sonnet', model2: '', effort: 'medium', skip: false },
   { id: 'create-pr', title: 'Create PR', description: 'Push the branch and open a pull request.', runs: 'script', skill: '', script: 'scripts/create-pr.sh', model: 'claude:sonnet', model2: '', effort: 'low', skip: false },
-  { id: 'watch-pr', title: 'Watch PR', description: 'Poll the PR until every check is green and it can be merged.', runs: 'script', skill: '', script: 'scripts/watch-pr.sh', model: 'claude:sonnet', model2: '', effort: 'low', skip: false },
+  { id: 'watch-pr', title: 'Watch PR', description: 'Poll the PR until every check is green and it can be merged.', runs: 'script', skill: '', script: 'scripts/watch-pr.sh', model: 'claude:sonnet', model2: '', effort: 'low', skip: false, scriptOnly: true },
   { id: 'pr-feedback', title: 'Resolve PR Feedback', description: 'Address feedback from pipeline jobs, bots and humans.', runs: 'skill', skill: '', script: '', model: 'claude:opus', model2: '', effort: 'high', skip: false },
 ];
 
@@ -133,12 +133,12 @@ export function fixture(pathname) {
     '/api/settings': { reposRoot: '/Users/you/repos', worktreesRoot: '/Users/you/.all-my-agents/worktrees', branchPrefix: 'feature/', autoPickup: true, deleteWorktreeOnDone: true, notifyAttention: true, permissionMode: 'auto', mergeMethod: 'squash', maxFeedbackLoops: 3, defaultModel: 'claude:opus' },
     '/api/streams': { streams },
     '/api/models': { models },
-    '/api/workflow': { steps, commit: { runs: 'skill', skill: 'commit', script: '' } },
+    '/api/workflow': { steps, commit: { runs: 'skill', skill: 'commit', script: '' }, prefetch: { plan: 'scripts/fetch-ticket.mjs', 'pr-feedback': 'scripts/fetch-pr-feedback.sh' } },
     '/api/sources': { sources: [{ id: 'jira', type: 'jira', label: 'Jira', project: 'PAY' }, { id: 'gh-web', type: 'github', label: 'GH - web-app', repo: 'acme/web-app' }], tabNames: { all: 'All', other: 'Other' }, jiraConfigured: true },
     '/api/todos': { items: todos, errors: [] },
     '/api/repos': { repos: ['payments-api', 'web-app', 'mobile-app', 'infra'].map((name) => ({ name, path: `/Users/you/repos/${name}` })) },
     '/api/prs': prs,
-    '/api/scripts': { scripts: ['scripts/create-pr.sh', 'scripts/watch-pr.sh'] },
+    '/api/scripts': { scripts: ['scripts/create-pr.sh', 'scripts/fetch-pr-feedback.sh', 'scripts/fetch-ticket.mjs', 'scripts/watch-pr.sh'] },
     '/api/skills': { skills },
     '/api/env': { fields: envFields },
     '/api/harnesses': {

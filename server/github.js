@@ -73,6 +73,25 @@ export async function isIssueClosed(repo, number) {
   return issue.state === 'closed';
 }
 
+/** One issue with its body and comments. */
+export async function getIssue(repo, number) {
+  const [issue, comments] = await Promise.all([
+    gh(`/repos/${repo}/issues/${number}`),
+    gh(`/repos/${repo}/issues/${number}/comments?per_page=100`),
+  ]);
+  return {
+    key: `${repo}#${issue.number}`,
+    summary: issue.title,
+    url: issue.html_url,
+    status: issue.state,
+    assignee: issue.assignees?.map((a) => a.login).join(', ') || '',
+    reporter: issue.user?.login || '',
+    labels: (issue.labels || []).map((l) => (typeof l === 'string' ? l : l.name)),
+    description: (issue.body || '').trim(),
+    comments: comments.slice(-30).map((c) => ({ author: c.user?.login || '', created: c.created_at, body: (c.body || '').trim() })),
+  };
+}
+
 export async function assignIssue(repo, number, login) {
   return gh(`/repos/${repo}/issues/${number}/assignees`, { method: 'POST', body: { assignees: [login] } });
 }
