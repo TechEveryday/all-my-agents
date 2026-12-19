@@ -125,6 +125,7 @@ export function WorktreeTools({ stream }) {
 export function formatCost(stream) {
   const usd = stream.costUsd || 0;
   const unknown = stream.costUnknownRuns || 0;
+  if (!usd && !unknown && stream.runtime === 'cloud') return { text: 'cloud', title: 'Runs in a Claude Code cloud session, billed to your claude.ai plan (no per-run cost is reported)' };
   if (!usd && !unknown) return { text: '$0.00', title: 'No agent runs yet' };
   const lines = Object.entries(stream.costByStep || {}).map(([step, c]) => `${step}: $${c.toFixed(2)}`);
   if (unknown) lines.push(`${unknown} run(s) didn't report a cost (Cursor/Codex, or stopped early) — total may be higher`);

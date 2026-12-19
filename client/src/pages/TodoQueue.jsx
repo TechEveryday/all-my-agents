@@ -147,7 +147,7 @@ export default function TodoQueue({ tick, onClaimed }) {
                 </td>
                 <td className="summary">
                   {i.summary}
-                  <LaneChip lane={i.lane} autopilot={i.proposal} />
+                  <LaneChip lane={i.lane} proposal={i.proposal} />
                   {i.status && <span className="muted small"> · {i.status}</span>}
                 </td>
                 <td className="col-assignee">

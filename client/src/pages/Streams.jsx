@@ -109,11 +109,13 @@ export default function Streams({ streams, steps = [], loading, error, onOpen, o
 
 const LANE_LABELS = { bugs: 'Bug', performance: 'Perf', features: 'Feature' };
 
-export function LaneChip({ lane, autopilot }) {
+export function LaneChip({ lane, autopilot, proposal }) {
   if (!lane) return null;
+  const tag = proposal ? 'PM' : autopilot ? 'auto' : '';
+  const title = proposal ? `Proposed by the product manager · ${lane} lane` : autopilot ? `Autopilot · ${lane} lane` : `${lane} lane`;
   return (
-    <span className={`lane-chip lane-${lane}`} title={autopilot ? `Autopilot · ${lane} lane` : `${lane} lane`}>
-      {LANE_LABELS[lane] || lane}{autopilot ? ' · auto' : ''}
+    <span className={`lane-chip lane-${lane}`} title={title}>
+      {LANE_LABELS[lane] || lane}{tag ? ` · ${tag}` : ''}
     </span>
   );
 }

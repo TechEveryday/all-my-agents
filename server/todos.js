@@ -60,7 +60,7 @@ export async function listTodos({ force = false } = {}) {
     if (error) errors.push({ sourceId: src.id, label: src.label, error });
     for (const i of list) {
       const id = `${src.id}:${i.key}`;
-      if (!claimed.has(id) && !claimed.has(i.url)) items.push({ ...i, id, sourceId: src.id, lane: classifyLane(i) });
+      if (!claimed.has(id) && !claimed.has(i.url)) items.push({ ...i, id, sourceId: src.id, lane: classifyLane(i), proposal: (i.labels || []).includes('ama-proposal') });
     }
   }
   for (const t of state.otherTodos) {

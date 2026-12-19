@@ -1,24 +1,78 @@
 # all-my-agents
 
-Dashboard type views of the SDLC of a ticket: pull work from Jira / GitHub issues, claim it, and let
-agents (Claude Code, Cursor Agent, Codex) carry it from plan to merged PR, each ticket in its own git
-worktree.
+A dashboard for the whole life of a ticket. Pull work from Jira or GitHub issues, claim it, and let agents (Claude
+Code, Cursor Agent, Codex) carry it from plan to merged PR. Every task gets its own branch and git worktree, so many
+run in parallel. Each stream's agent is a **chief of staff** that hands work to parallel subagents. By default it runs
+as a **Claude Code cloud session**, not on your machine. With **Autopilot** on, Bugs, Performance and Features lanes
+keep work moving without you, and a **product manager** agent keeps proposing what to build next.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/agent-activity-dark.png">
-  <img alt="My Work with the Agent Activity rail open: the To Do queue and In-Progress streams on the left, a running agent's log and prompt box on the right" src="docs/screenshots/agent-activity-light.png">
+  <img alt="My Work with the Agent Activity rail open for an Autopilot bug stream: the cloud session link, the PR it opened, the Watch PR failure and the feedback sent back to the session" src="docs/screenshots/agent-activity-light.png">
 </picture>
+
+## What it does
+
+- **Parallel by default.** Each claimed ticket, Autopilot hunt or PR fix gets its own branch and worktree, and its
+  own agent.
+- **Chief-of-staff agents.** Every stream's agent owns its task. It splits the work across as many parallel
+  subagents as help, each one that edits code in its own git worktree, then merges and reviews the result.
+- **Cloud sessions.** With the default runtime, each stream is one `claude --cloud` session. Your machine only
+  keeps track of the work and runs scripts.
+- **Autopilot.** Bugs, Performance and Features lanes each keep a target number of streams working. They take
+  tickets from your queue first, then the product manager's proposals, then hunt the code themselves.
+- **Product manager.** One agent per repo reviews the system on a schedule and files concrete proposals as
+  GitHub issues.
+- **Agents never poll.** Watching PRs, checking Jira and GitHub, and collecting feedback are all scripts or plain
+  server code. Agents get what they need in files.
+- **A configurable workflow.** Plan → Implement → Review → Fix findings → Validation → Create PR → Watch PR ⇄
+  Resolve PR Feedback. Each step is a skill or a script on the model and effort you pick, edited in a visual flow
+  diagram or a table.
 
 ## Screenshots
 
 ### My Work
-The To Do queue (Jira, GitHub issues and your own tasks) above the In-Progress streams. Each stream shows its
-stage, status, running agent cost, branch, and worktree path with copy and open buttons.
+The To Do queue (Jira, GitHub issues and your own tasks) sits above the In-Progress streams. Lane chips mark bugs,
+performance and features. `auto` marks work Autopilot picked up, and `PM` marks the product manager's proposals.
+Each stream shows its stage, status, cost (or `cloud`), a link to its cloud session and PR, its branch, and its
+worktree path with copy and open buttons.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/my-work-dark.png">
-  <img alt="My Work tab with the To Do queue and In-Progress streams" src="docs/screenshots/my-work-light.png">
+  <img alt="My Work tab: To Do queue with lane chips above the In-Progress streams, three of them Autopilot streams running in cloud sessions" src="docs/screenshots/my-work-light.png">
 </picture>
+
+### Autopilot
+Turn it on, pick the repos it works on, and set each lane's target and the cap on parallel streams. Each lane card
+shows what it's working on right now. The product manager table shows each repo's last and next review, with a link
+to its cloud session.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/autopilot-dark.png">
+  <img alt="Autopilot tab: Bugs, Performance and Features lane cards with their running streams, and the product manager table" src="docs/screenshots/autopilot-light.png">
+</picture>
+
+### Workflow: visual view
+The steps every stream runs, drawn as a flow. Agent steps sit inside one cloud session box (or "this machine" with
+the local runtime), and Review shows its two reviewers running in parallel. Watch PR loops with Resolve PR Feedback
+until the PR is green, and the scripts that collect a step's input are shown on its card. Click any step, or the
+Commits chip, to configure it in the panel underneath. Use the switch on a card to skip that step.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workflow-dark.png">
+  <img alt="Workflow tab, visual view: a flow diagram from Ticket claimed through the cloud session steps to Create PR, Watch PR with its feedback loop, and In Code review, with the Review step's settings open below" src="docs/screenshots/workflow-light.png">
+</picture>
+
+<details>
+<summary><strong>Workflow: table view</strong></summary>
+
+The same settings as a table, plus the Commit row. Switch with the Visual / Table toggle; your choice is remembered.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workflow-table-dark.png">
+  <img alt="Workflow tab, table view listing Plan through Resolve PR Feedback" src="docs/screenshots/workflow-table-light.png">
+</picture>
+</details>
 
 ### Stream actions
 Launch the app at the ticket's branch, stop agents, skip Validation, or advance to any step when work happened
@@ -27,14 +81,6 @@ outside the tool.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/actions-menu-dark.png">
   <img alt="A stream's Actions menu with Advance to expanded" src="docs/screenshots/actions-menu-light.png">
-</picture>
-
-### Workflow
-The steps every claimed ticket runs through, each as a skill or script with its own model and effort.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workflow-dark.png">
-  <img alt="Workflow tab listing Plan through Resolve PR Feedback" src="docs/screenshots/workflow-light.png">
 </picture>
 
 ### Pull Requests
@@ -48,7 +94,8 @@ Your open PRs and the ones waiting on your review, with Approve, Merge and Fix i
 <details>
 <summary><strong>Settings</strong></summary>
 
-Folders, automation toggles, <code>.env</code> values, agent harnesses and discovered skills.
+Folders, where agents run (cloud sessions or this machine), chief of staff, automation toggles, <code>.env</code>
+values, agent harnesses and discovered skills.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
@@ -56,12 +103,14 @@ Folders, automation toggles, <code>.env</code> values, agent harnesses and disco
 </picture>
 </details>
 
-Screenshots use demo data. Regenerate them with `npm run screenshots` (needs Google Chrome; see
-`tools/screenshots/`).
+Screenshots use demo data. Regenerate them with `npm run screenshots`. It needs Google Chrome, or set `CHROME_PATH`
+(see `tools/screenshots/`).
 
 ## Run it
 
-Requires Node 20+ (`nvm use`), git, and the [`gh` CLI](https://cli.github.com/) (used by the PR scripts).
+Requires Node 20+ (`nvm use`), git, and the [`gh` CLI](https://cli.github.com/) (used by the PR scripts). For cloud
+sessions you also need the [Claude Code](https://code.claude.com) CLI signed in with a claude.ai account
+(`claude auth login`), and the Claude GitHub app installed on your repos.
 
 ```bash
 npm install
@@ -69,82 +118,87 @@ npm run dev        # http://localhost:4317, server restarts on change, UI hot-re
 npm start          # production build + server
 ```
 
-The server binds to `127.0.0.1` only. It holds your tokens and runs agents on your machine.
+The server binds to `127.0.0.1` only, because it holds your tokens and starts agents for you.
 
 ## Configure
 
-1. **Settings › Workplace**: choose your repos folder (where your projects are cloned) and a worktrees folder.
+1. **Settings › Workplace**: choose your repos folder (where your projects are cloned), a worktrees folder, and
+   **Run agents in**: *Cloud sessions* (default) or *This machine*. Leave **Agents act as chief of staff** on so
+   agents delegate to parallel subagents.
 2. **Settings › Plugins › Environment**: fill in your Jira and GitHub values. They are written to `.env`
-   (git-ignored, see `.env.example`). `GITHUB_TOKEN` is optional when `gh auth login` is done.
+   (git-ignored, see `.env.example`). `GITHUB_TOKEN` is optional once `gh auth login` is done.
 3. **Settings › Plugins › Agent harnesses**: auto-detects `claude`, `cursor-agent` and `codex`.
-4. **Settings › Plugins › Skills & plugins**: skills found in `~/.claude`, `~/.cursor`, `~/.codex`,
-   installed Claude plugins/marketplaces, and each repo's `.claude/skills`. Enabled skills populate the
-   Workflow tab's dropdowns.
+4. **Settings › Plugins › Skills & plugins**: lists skills found in `~/.claude`, `~/.cursor`, `~/.codex`,
+   installed Claude plugins and marketplaces, and each repo's `.claude/skills`. Enabled skills fill the Workflow
+   step pickers.
 5. **My Work › To Do › ⚙**: add Jira boards (project or JQL) and GitHub repos. Each one becomes a tab;
    double-click any tab to rename it.
+6. **Autopilot** (optional, off by default): pick the repos it works on, set the lane targets and the parallel cap,
+   and turn it on.
 
 ## How it works
 
-### Cloud sessions (default)
-With **Settings › Run agents in › Cloud sessions**, each stream's agent runs as a Claude Code cloud session
-(`claude --cloud`), not on your machine. Needs `claude auth login` with a claude.ai account and the Claude GitHub
-app on the repo.
+### A stream
+- **Claim** assigns the ticket to you (Jira or GitHub), fetches the repo, creates
+  `<branch prefix><key>-<summary>` off `origin/<default>`, adds a worktree under `<worktrees>/<repo>/<key>`,
+  pushes the branch, and starts the workflow. Autopilot hunts and **Fix it** get their own branch and worktree the
+  same way.
+- **Workflow** steps run in order: Plan → Implement → Review (two reviewers in parallel) → Fix findings →
+  Validation → Create PR → Watch PR ⇄ Resolve PR Feedback. Each step runs a skill (or a built-in prompt) on the
+  chosen model and effort, or a script. Scripts get `AMA_TICKET_KEY`, `AMA_BRANCH`, `AMA_BASE`, `AMA_WORKTREE`,
+  `AMA_REPO_PATH`, `AMA_GH_REPO`, `AMA_PR_NUMBER`, `AMA_PR_URL` and more. The **Commit** setting tells every
+  committing step which skill or script to use.
+- Once Watch PR is green, the stream moves to **In Code review** and waits on people. When the PR merges or the
+  ticket is marked done (in Jira/GitHub or from the menu), the worktree is deleted. A worktree with uncommitted or
+  unpushed work is kept and flagged instead. The branch always stays.
 
-- The stream still gets its own branch and worktree here. The branch is pushed, and the cloud session clones it.
-- The session is the stream's **chief of staff**: it gets one brief with the ticket and the Workflow steps
-  (Plan → Implement → Review → Fix findings → Validation, with your skills), runs them itself, delegates to as many
-  parallel subagents as it needs (each one that edits code in its own git worktree), and pushes to the branch.
-- It signals it is finished with an empty `[ama:done] <title>` commit (`[ama:nothing] <reason>` when a hunt finds
-  nothing). The dashboard notices with `git ls-remote` every 90s. No agent polls.
-- Scripts then run locally: Create PR, Watch PR, and `fetch-pr-feedback.sh`. Feedback is queued into the same cloud
-  session (`claude -p --cloud <id>`), and the loop repeats until the PR is green.
-- Agent Activity shows a link to the session, and its prompt box queues messages into it.
+### Cloud sessions (default runtime)
+- The stream's branch is pushed, and `claude --cloud` starts one cloud session from it. That session is the
+  stream's **chief of staff**. Its brief holds the ticket, which is fetched by a script first, and the Plan through
+  Validation steps with your skills. It runs them itself, delegates to parallel subagents, and pushes to the branch.
+- When it's finished it pushes an empty `[ama:done] <title>` commit (`[ama:nothing] <reason>` when a hunt finds
+  nothing worth a PR). The dashboard checks for it with `git ls-remote` every 90 seconds. If none arrives within
+  the timeout (6h by default), the stream is flagged for your attention.
+- Then scripts run on your machine: Create PR, Watch PR, and `fetch-pr-feedback.sh`. Feedback goes back into the same
+  session with `claude -p --cloud <id>`, and the loop repeats until the PR is green.
+- In Agent Activity, the stream links to its cloud session, and the prompt box sends messages into it.
+
+With **This machine**, each step is a separate headless agent run in the worktree, and Review runs two models side
+by side.
 
 ### Autopilot
-The **Autopilot** tab keeps work going in parallel without you claiming tickets:
+- **Lanes.** Bugs, Performance and Features each keep their target number of streams working (1 by default), up
+  to a cap on parallel streams (6). Streams in code review don't count toward either. Autopilot checks every minute
+  and starts at most one stream per lane every 5 minutes.
+- **Where lanes get work:**
+  1. Unassigned tickets from your queue. Jira issue types and GitHub labels decide the lane.
+  2. The product manager's proposals.
+  3. A **hunt**: a new stream whose agent finds one real bug, a measurable optimization, or a small feature in the
+     repo, then carries it through the workflow. A hunt that finds nothing puts that lane on a 12-hour cooldown
+     for that repo.
+- **Product manager.** One agent per Autopilot repo, every 12 hours by default, in its own worktree. It reviews the
+  code, docs, history and the work already planned, then files up to 5 proposals as GitHub issues labelled
+  `ama-proposal` plus `bug`, `performance` or `feature`. Each proposal has a problem, a proposal, acceptance criteria
+  and a priority.
 
-- **Three lanes: Bugs, Performance and Features.** Each keeps its target number of streams working (1 by default),
-  under a global cap on parallel streams (6). Streams in code review don't count. A lane claims matching tickets first:
-  Jira bug types and GitHub labels decide the lane. Then it takes the product manager's proposals. With an empty
-  queue it **hunts**: it starts a stream whose agent finds one real bug, measurable optimization, or small feature in
-  the repo, then carries it through the workflow.
-- **Product manager**: one agent per Autopilot repo, run every N hours in its own worktree. It reviews the
-  system and files concrete proposals as GitHub issues labelled `ama-proposal` plus `bug` / `performance` /
-  `feature`. The lanes pick these up.
-- Every task, whether claimed, hunted or a PR fix, gets its own branch and worktree.
+### Agents never poll
+Everything that polls or fetches from Jira and GitHub is a script or server code:
+- **Watch PR** always runs a script (`scripts/watch-pr.sh` by default) and can't be switched to an agent.
+- The background checks for merged PRs, finished tickets and cloud completion call the APIs or git directly.
+- `scripts/fetch-ticket.mjs` writes the ticket's description and comments to `.all-my-agents/TICKET.md` before
+  Plan.
+- `scripts/fetch-pr-feedback.sh` writes failing checks (with log excerpts), conflicts, unresolved review threads,
+  reviews and comments to `.all-my-agents/PR_FEEDBACK.md` before Resolve PR Feedback.
 
-### Workflow
-
-- **Claim** assigns the ticket to you (Jira or GitHub), fetches the repo, creates
-  `<branch prefix><key>-<summary>` off `origin/<default>`, adds a worktree under
-  `<worktrees>/<repo>/<key>`, pushes the branch, and starts the **Workflow**.
-- **Workflow** steps run in order inside the worktree: Plan → Implement → Review (two models in parallel)
-  → Fix findings → Validation → Create PR → Watch PR ⇄ Resolve PR Feedback. Each step runs a skill
-  (or a built-in prompt) on the chosen model/effort, or a script. Scripts get `AMA_TICKET_KEY`,
-  `AMA_BRANCH`, `AMA_BASE`, `AMA_WORKTREE`, `AMA_REPO_PATH`, `AMA_GH_REPO`, `AMA_PR_NUMBER`, `AMA_PR_URL`.
-  The **Commit** row tells every committing step which skill or script to use.
-- **Agents never poll.** Everything that polls or fetches from Jira and GitHub is a script or server code:
-  **Watch PR** always runs a script (`scripts/watch-pr.sh` by default; it can't be switched to an agent),
-  the background checks for merged PRs and finished tickets call the APIs directly, and agent steps get their
-  inputs from a script first. `scripts/fetch-ticket.mjs` writes the ticket's description and comments to
-  `.all-my-agents/TICKET.md` before **Plan**. `scripts/fetch-pr-feedback.sh` writes failing checks (with
-  log excerpts), conflicts, unresolved review threads, reviews and comments to
-  `.all-my-agents/PR_FEEDBACK.md` before **Resolve PR Feedback**. The agent then works from those files.
-- Once Watch PR is green, the stream moves to **In Code review**. With *Automatically pick up tickets*
-  on, the next unassigned ticket is claimed when every open stream is in code review.
-- Each stream row shows the ticket's **running agent cost** (hover for a per-step breakdown; a `+`
-  means some runs, e.g. Cursor/Codex, didn't report a cost), a copy button for the branch, and the
-  worktree path with copy-as macOS / Git Bash / Windows buttons plus open-in-Finder/Explorer.
-- The row's **⋯ Actions** menu: Agent Activity, **Launch app** (runs the repo's dev command in the
-  worktree on a free `PORT`; the command is detected or remembered per repo), Stop agents,
-  Retry/Skip the current step, **Skip Validation**, **Advance to…** any step (for work done outside
-  the tool — it picks up an existing PR too), Mark done, and Remove.
-- When a PR merges or the ticket is marked done (in Jira/GitHub or from the menu), the worktree is
-  deleted. A worktree with uncommitted or unpushed work is kept and flagged instead. The branch stays.
-- Click a stream to open **Agent Activity**: the full log, plus a prompt box that resumes the
-  stream's agent session with whichever model you pick.
-- **Pull Requests** lists your open PRs and PRs waiting on your review, with Approve, Merge (when
-  mergeable) and **Fix it**, which runs the Resolve PR Feedback step on that PR's branch.
-- The header's **✕** kills every running agent/script and **↻** refetches everything.
+### Around the dashboard
+- Each stream row shows its running agent **cost**. Hover for a per-step breakdown; a `+` means some runs didn't
+  report a cost, and `cloud` means the stream runs in a cloud session. The row also has a copy button for the branch,
+  and the worktree path with copy-as macOS / Git Bash / Windows buttons plus open in Finder or Explorer.
+- The row's **⋯ Actions** menu: Agent Activity, **Launch app** (runs the repo's dev command in the worktree on a
+  free `PORT`), Stop agents, Retry/Skip the current step, **Skip Validation**, **Advance to…** any step (for work
+  done outside the tool; it picks up an existing PR too), Mark done, and Remove.
+- **Pull Requests** lists your open PRs and PRs waiting on your review, with Approve, Merge (when mergeable) and
+  **Fix it**, which runs Resolve PR Feedback on that PR's branch.
+- The header's **✕** kills every agent and script running on this machine, and **↻** refetches everything.
 
 State lives in `data/` (git-ignored): `state.json` plus one `activity/<stream>.jsonl` log per stream.

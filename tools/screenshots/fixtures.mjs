@@ -16,12 +16,35 @@ export const steps = [
   { id: 'pr-feedback', title: 'Resolve PR Feedback', description: 'Address feedback from pipeline jobs, bots and humans.', runs: 'skill', skill: '', script: '', model: 'claude:opus', model2: '', effort: 'high', skip: false },
 ];
 
+const cloudUrl = (id) => `https://claude.ai/code/session_01${id}`;
 const streams = [
+  {
+    id: 's-bug-7c1f',
+    ticket: { id: 'hunt:BUG-7c1f', key: 'BUG-7c1f', summary: 'Refund totals double-count partial captures', url: '', type: 'hunt' },
+    repoName: 'payments-api', ghRepo: 'acme/payments-api', branch: 'feature/bugs-7c1f', base: 'main', worktreePath: `${WT}/payments-api/bug-7c1f`,
+    stepIndex: 0, stage: 'Resolve PR Feedback', status: 'Running', statusDetail: 'Cloud session is addressing feedback', runtime: 'cloud', lane: 'bugs', autopilot: true,
+    cloud: { phase: 'working', sessionId: 'session_01Bug7c1f', url: cloudUrl('Bug7c1f') }, pr: { number: 322, url: 'https://github.com/acme/payments-api/pull/322' },
+    feedbackLoops: 1, updatedAt: ago(3),
+  },
+  {
+    id: 's-perf-21aa',
+    ticket: { id: 'hunt:PERF-21aa', key: 'PERF-21aa', summary: 'Performance hunt in web-app', url: '', type: 'hunt' },
+    repoName: 'web-app', ghRepo: 'acme/web-app', branch: 'feature/performance-21aa', base: 'main', worktreePath: `${WT}/web-app/perf-21aa`,
+    stepIndex: 0, stage: 'Cloud agent', status: 'Running', statusDetail: 'Working in a cloud session', runtime: 'cloud', lane: 'performance', autopilot: true,
+    cloud: { phase: 'working', sessionId: 'session_01Perf21aa', url: cloudUrl('Perf21aa') }, updatedAt: ago(9),
+  },
+  {
+    id: 's-63',
+    ticket: { id: 'autopilot:web-app:#66', key: 'web-app#66', summary: 'Saved carts: restore on sign-in across devices', url: 'https://github.com/acme/web-app/issues/66', type: 'github' },
+    repoName: 'web-app', ghRepo: 'acme/web-app', branch: 'feature/web-app-66-saved-carts', base: 'main', worktreePath: `${WT}/web-app/web-app-66`,
+    stepIndex: 0, stage: 'Cloud agent', status: 'Running', statusDetail: 'Working in a cloud session', runtime: 'cloud', lane: 'features', autopilot: true,
+    cloud: { phase: 'working', sessionId: 'session_01Web66', url: cloudUrl('Web66') }, updatedAt: ago(21),
+  },
   {
     id: 's-398',
     ticket: { id: 'jira:PAY-398', key: 'PAY-398', summary: 'Retry payout webhooks with exponential backoff', url: 'https://example.atlassian.net/browse/PAY-398', type: 'jira' },
     repoName: 'payments-api', ghRepo: 'acme/payments-api', branch: 'feature/pay-398-retry-payout-webhooks', base: 'main',
-    worktreePath: `${WT}/payments-api/pay-398`, stepIndex: 1, stage: 'Implement', status: 'Running', statusDetail: '',
+    worktreePath: `${WT}/payments-api/pay-398`, stepIndex: 1, stage: 'Implement', status: 'Running', statusDetail: '', runtime: 'local', lane: 'features',
     costUsd: 2.14, costByStep: { Plan: 0.61, Implement: 1.53 }, model: 'claude:opus',
     app: { running: true, url: 'http://localhost:51873', command: 'npm run dev', port: 51873 }, updatedAt: ago(1),
   },
@@ -29,7 +52,8 @@ const streams = [
     id: 's-401',
     ticket: { id: 'jira:PAY-401', key: 'PAY-401', summary: 'Show refund status on the order timeline', url: 'https://example.atlassian.net/browse/PAY-401', type: 'jira' },
     repoName: 'web-app', ghRepo: 'acme/web-app', branch: 'feature/pay-401-refund-status-timeline', base: 'main',
-    worktreePath: `${WT}/web-app/pay-401`, stepIndex: 6, stage: 'Watch PR', status: 'In Code review', statusDetail: 'Checks green, waiting on review/merge',
+    worktreePath: `${WT}/web-app/pay-401`, stepIndex: 6, stage: 'Watch PR', status: 'In Code review', statusDetail: 'Checks green, waiting on review/merge', runtime: 'cloud', lane: 'features',
+    cloud: { phase: 'review', sessionId: 'session_01Demo401', url: 'https://claude.ai/code/session_01Demo401' },
     pr: { number: 128, url: 'https://github.com/acme/web-app/pull/128' },
     costUsd: 4.87, costByStep: { Plan: 0.58, Implement: 2.31, Review: 0.97, 'Fix findings': 0.66, Validation: 0.35 }, updatedAt: ago(42),
   },
@@ -37,21 +61,51 @@ const streams = [
     id: 's-57',
     ticket: { id: 'gh:web-app#57', key: 'web-app#57', summary: 'Date picker ignores the user locale', url: 'https://github.com/acme/web-app/issues/57', type: 'github' },
     repoName: 'web-app', ghRepo: 'acme/web-app', branch: 'feature/web-app-57-date-picker-locale', base: 'main',
-    worktreePath: `${WT}/web-app/web-app-57`, stepIndex: 4, stage: 'Validation', status: 'Needs attention', statusDetail: 'Validation failed',
+    worktreePath: `${WT}/web-app/web-app-57`, stepIndex: 4, stage: 'Validation', status: 'Needs attention', statusDetail: 'Validation failed', runtime: 'local', lane: 'bugs',
     costUsd: 1.12, costByStep: { Plan: 0.31, Implement: 0.81 }, costUnknownRuns: 1, updatedAt: ago(18),
   },
   {
     id: 's-377',
     ticket: { id: 'jira:PAY-377', key: 'PAY-377', summary: 'Idempotency keys for card captures', url: 'https://example.atlassian.net/browse/PAY-377', type: 'jira' },
     repoName: 'payments-api', ghRepo: 'acme/payments-api', branch: 'feature/pay-377-idempotency-keys', base: 'main',
-    worktreePath: `${WT}/payments-api/pay-377`, worktreeRemoved: true, stepIndex: 8, stage: 'Complete', status: 'Merged', statusDetail: '',
+    worktreePath: `${WT}/payments-api/pay-377`, worktreeRemoved: true, stepIndex: 8, stage: 'Complete', status: 'Merged', statusDetail: '', lane: 'features',
     pr: { number: 311, url: 'https://github.com/acme/payments-api/pull/311' },
     costUsd: 6.02, costByStep: { Plan: 0.72, Implement: 2.94, Review: 1.08, 'Fix findings': 0.61, Validation: 0.22, 'Resolve PR Feedback': 0.45 }, updatedAt: ago(60 * 26),
   },
 ];
 
+const pmStreams = ['payments-api', 'web-app'].map((repo, i) => ({
+  id: `pm-${repo}`, kind: 'pm', ticket: { id: `pm:${repo}`, key: 'PM', summary: `Product manager · ${repo}`, type: 'pm' },
+  repoName: repo, ghRepo: `acme/${repo}`, branch: 'ama-pm', stage: 'Product manager', status: 'Idle', runtime: 'cloud',
+  statusDetail: `Cloud review started ${i ? '3h' : '7h'} ago`, cloud: { sessionId: `session_01Pm${i}`, url: cloudUrl(`Pm${i}`) }, updatedAt: ago(i ? 180 : 420),
+}));
+streams.push(...pmStreams);
+
 const t = (min, entry) => ({ ts: ago(min), ...entry });
 const activity = {
+  's-bug-7c1f': [
+    t(95, { kind: 'step', step: 'Claim', text: 'Autopilot: Bugs lane hunting in payments-api' }),
+    t(95, { kind: 'system', step: 'Claim', text: 'git worktree add -b feature/bugs-7c1f …/payments-api/bug-7c1f origin/main' }),
+    t(95, { kind: 'system', step: 'Claim', text: 'git push -u origin feature/bugs-7c1f' }),
+    t(94, { kind: 'step', step: 'Cloud agent', text: '▶ Cloud agent (chief of staff)' }),
+    t(94, { kind: 'system', step: 'Cloud agent', text: '$ claude --cloud … (feature/bugs-7c1f)' }),
+    t(94, { kind: 'step', step: 'Cloud agent', text: `☁ Cloud session started: ${cloudUrl('Bug7c1f')}` }),
+    t(41, { kind: 'step', step: 'Cloud agent', text: '✓ Cloud session finished (9e41c2a)' }),
+    t(41, { kind: 'step', step: 'Create PR', text: '▶ Create PR' }),
+    t(41, { kind: 'system', step: 'Create PR', text: '$ scripts/create-pr.sh' }),
+    t(40, { kind: 'step', step: 'Create PR', text: 'Pull request #322: https://github.com/acme/payments-api/pull/322' }),
+    t(40, { kind: 'step', step: 'Watch PR', text: '▶ Watch PR' }),
+    t(40, { kind: 'system', step: 'Watch PR', text: '$ scripts/watch-pr.sh' }),
+    t(31, { kind: 'log', step: 'Watch PR', text: 'state=OPEN mergeable=MERGEABLE mergeState=UNSTABLE review=NONE pending=0 failing=integration-tests' }),
+    t(31, { kind: 'error', step: 'Watch PR', text: 'exit 1' }),
+    t(31, { kind: 'step', step: 'Resolve PR Feedback', text: '▶ Resolve PR Feedback (attempt 1)' }),
+    t(31, { kind: 'system', step: 'Resolve PR Feedback', text: '$ scripts/fetch-pr-feedback.sh' }),
+    t(30, { kind: 'log', step: 'Resolve PR Feedback', text: 'Wrote .all-my-agents/PR_FEEDBACK.md (1 failing check, 2 unresolved review threads)' }),
+    t(30, { kind: 'step', step: 'Resolve PR Feedback', text: `☁ Feedback sent to ${cloudUrl('Bug7c1f')}` }),
+    t(12, { kind: 'user', step: 'Chat', model: 'cloud', text: 'Also add a regression test for a capture that is refunded twice.' }),
+    t(12, { kind: 'system', step: 'Chat', text: `☁ Sent to ${cloudUrl('Bug7c1f')}` }),
+    t(3, { kind: 'system', step: 'Cloud agent', text: 'Cloud session pushed 4b07d19' }),
+  ],
   's-398': [
     t(14, { kind: 'step', step: 'Claim', text: 'Claiming PAY-398: Retry payout webhooks with exponential backoff' }),
     t(14, { kind: 'system', step: 'Claim', text: 'git worktree add -b feature/pay-398-retry-payout-webhooks …/payments-api/pay-398 origin/main' }),
@@ -84,8 +138,9 @@ const todos = [
   { id: 'jira:PAY-409', sourceId: 'jira', type: 'jira', key: 'PAY-409', summary: 'Flaky test: ledger reconciliation at month end', assignee: 'Sam Rivera', status: 'In Progress' },
   { id: 'gh:web-app#61', sourceId: 'gh-web', type: 'github', key: 'web-app#61', summary: 'Dark mode contrast on disabled buttons', assignee: '' },
   { id: 'gh:web-app#63', sourceId: 'gh-web', type: 'github', key: 'web-app#63', summary: 'Keyboard focus is lost after closing the cart drawer', assignee: '' },
+  { id: 'gh:web-app#68', sourceId: 'gh-web', type: 'github', key: 'web-app#68', summary: 'Lazy-load the order history charts', assignee: '', lane: 'performance', proposal: true },
   { id: 'other:1', sourceId: 'other', type: 'other', key: 'OTHER-3', summary: 'Bump Node to 22 in CI images', assignee: 'you', repo: 'web-app' },
-].map((i) => ({ ...i, url: i.type === 'jira' ? `https://example.atlassian.net/browse/${i.key}` : i.type === 'github' ? `https://github.com/acme/web-app/issues/${i.key.split('#')[1]}` : '' }));
+].map((i) => ({ lane: /test|flaky|lost|contrast/i.test(i.summary) ? 'bugs' : /rate-limit|lazy/i.test(i.summary) ? 'performance' : 'features', ...i, url: i.type === 'jira' ? `https://example.atlassian.net/browse/${i.key}` : i.type === 'github' ? `https://github.com/acme/web-app/issues/${i.key.split('#')[1]}` : '' }));
 
 const pr = (o) => ({ isDraft: false, base: 'main', checks: 'SUCCESS', reviewDecision: null, mergeable: 'MERGEABLE', mergeState: 'CLEAN', ...o, id: `${o.repo}#${o.number}`, url: `https://github.com/${o.repo}/pull/${o.number}` });
 const prs = {
@@ -124,13 +179,35 @@ const envFields = [
   { key: 'GITHUB_TOKEN', label: 'GitHub token', group: 'GitHub', secret: true, value: '', isSet: false, hint: 'Optional: falls back to `gh auth token`' },
 ];
 
+const lane = (active, inReview, queued, min) => ({ active, inReview, queued, lastSpawnAt: ago(min) });
+const autopilot = {
+  config: {
+    enabled: true, repos: ['payments-api', 'web-app'], maxParallel: 6,
+    lanes: { bugs: { enabled: true, target: 1, hunt: true }, performance: { enabled: true, target: 1, hunt: true }, features: { enabled: true, target: 2, hunt: true } },
+    pm: { enabled: true, intervalHours: 12, maxProposals: 5, model: 'claude:opus', effort: 'high' },
+  },
+  status: {
+    busy: 5,
+    lanes: {
+      bugs: { label: 'Bugs', ...lane(['s-bug-7c1f', 's-57'], 0, 3, 95) },
+      performance: { label: 'Performance', ...lane(['s-perf-21aa'], 0, 2, 9) },
+      features: { label: 'Features', ...lane(['s-63', 's-398'], 1, 2, 21) },
+    },
+    pm: [
+      { repo: 'payments-api', streamId: 'pm-payments-api', lastRunAt: ago(420), nextRunAt: new Date(now + 5 * 3600e3).toISOString(), url: cloudUrl('Pm0') },
+      { repo: 'web-app', streamId: 'pm-web-app', lastRunAt: ago(180), nextRunAt: new Date(now + 9 * 3600e3).toISOString(), url: cloudUrl('Pm1') },
+    ],
+  },
+};
+
 /** Response body for an /api path, or undefined for unknown routes. */
 export function fixture(pathname) {
   const m = pathname.match(/^\/api\/streams\/([^/]+)\/activity$/);
   if (m) return { activity: activity[m[1]] || [] };
   return {
     '/api/meta': { platform: 'darwin', commit: { sha: '6676db6f2c1e', short: '6676db6', dirty: false }, github: { login: 'you', url: 'https://github.com' } },
-    '/api/settings': { reposRoot: '/Users/you/repos', worktreesRoot: '/Users/you/.all-my-agents/worktrees', branchPrefix: 'feature/', autoPickup: true, deleteWorktreeOnDone: true, notifyAttention: true, permissionMode: 'auto', mergeMethod: 'squash', maxFeedbackLoops: 3, defaultModel: 'claude:opus' },
+    '/api/settings': { reposRoot: '/Users/you/repos', worktreesRoot: '/Users/you/.all-my-agents/worktrees', branchPrefix: 'feature/', autoPickup: true, deleteWorktreeOnDone: true, notifyAttention: true, permissionMode: 'auto', mergeMethod: 'squash', maxFeedbackLoops: 3, defaultModel: 'claude:opus', agentRuntime: 'cloud', cloudTimeoutHours: 6, chiefOfStaff: true },
+    '/api/autopilot': autopilot,
     '/api/streams': { streams },
     '/api/models': { models },
     '/api/workflow': { steps, commit: { runs: 'skill', skill: 'commit', script: '' }, prefetch: { plan: 'scripts/fetch-ticket.mjs', 'pr-feedback': 'scripts/fetch-pr-feedback.sh' } },
