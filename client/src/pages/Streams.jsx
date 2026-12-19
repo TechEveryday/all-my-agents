@@ -1,5 +1,5 @@
 import { api, timeAgo } from '../api.js';
-import { Empty, Spinner, StatusBadge } from '../components/ui.jsx';
+import { Empty, Section, Spinner, StatusBadge } from '../components/ui.jsx';
 import { BranchIcon, FolderIcon, RocketIcon } from '../components/Icons.jsx';
 import StreamMenu from './StreamMenu.jsx';
 import { CopyButton, WorktreeTools, formatCost } from '../components/PathTools.jsx';
@@ -74,14 +74,14 @@ export default function Streams({ streams, steps = [], loading, error, onOpen, o
   };
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <div className="card-title">
-          <h2>In-Progress streams</h2>
-          {loading && <Spinner />}
-          <span className="muted small">{open.length} active · ${total.toFixed(2)} spent</span>
-        </div>
-      </div>
+    <Section
+      id="work.streams"
+      title="In-Progress streams"
+      meta={<>
+        {loading && <Spinner />}
+        <span className="muted small">{open.length} active · ${total.toFixed(2)} spent</span>
+      </>}
+    >
       {error && <div className="alert">{error}</div>}
       <div className="table-wrap">
         <table className="table">
@@ -104,7 +104,7 @@ export default function Streams({ streams, steps = [], loading, error, onOpen, o
         </table>
         {!streams.length && !loading && <Empty>Claim a ticket to start a stream. Click a stream to open its Agent Activity.</Empty>}
       </div>
-    </section>
+    </Section>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, useApi } from '../api.js';
 import { toast } from '../App.jsx';
-import { Spinner, Tabs } from '../components/ui.jsx';
+import { Section, Spinner, Tabs } from '../components/ui.jsx';
 import { RunsSelect, SkillOrScript, StepModel, StepEffort } from '../components/StepControls.jsx';
 import WorkflowFlow from './WorkflowFlow.jsx';
 
@@ -55,42 +55,39 @@ export default function Workflow({ tick }) {
 
   return (
     <div className="stack">
-      <section className="card">
-        <div className="card-head">
-          <div className="card-title">
-            <h2>Workflow</h2>
-            <span className="muted small">Runs for every claimed ticket, in its own worktree.</span>
-          </div>
+      <Section
+        id="workflow.main"
+        title="Workflow"
+        meta={<span className="muted small">Runs for every claimed ticket, in its own worktree.</span>}
+        actions={
           <div className="card-actions">
             <span className={`save-state ${saved}`}>{saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'All changes saved' : ''}</span>
             <Tabs tabs={VIEWS} value={view} onChange={setView} size="sm" />
           </div>
-        </div>
+        }
+      >
         <datalist id="script-list">{(scripts.data?.scripts || []).map((s) => <option key={s} value={s} />)}</datalist>
         {view === 'visual' ? (
           <WorkflowFlow {...shared} runtime={settings.data?.agentRuntime || 'cloud'} chiefOfStaff={settings.data?.chiefOfStaff !== false} />
         ) : (
           <TableView {...shared} />
         )}
-      </section>
+      </Section>
 
       {view === 'table' && (
-        <section className="card">
-          <div className="card-head">
-            <div className="card-title">
-              <h2>Commit</h2>
-              <span className="muted small">Not a step — used by every step that commits (Implement, Fix findings, Validation, Resolve PR Feedback).</span>
-            </div>
-          </div>
+        <Section
+          id="workflow.commit"
+          title="Commit"
+          meta={<span className="muted small">Not a step — used by every step that commits (Implement, Fix findings, Validation, Resolve PR Feedback).</span>}
+        >
           <div className="commit-row">
             <RunsSelect value={draft.commit.runs} onChange={(runs) => updateCommit({ runs })} />
             <SkillOrScript item={draft.commit} skills={enabledSkills} defaultLabel="Default (agent writes a conventional commit)" onChange={updateCommit} />
           </div>
-        </section>
+        </Section>
       )}
 
-      <section className="card subtle">
-        <h3>How steps run</h3>
+      <Section id="workflow.notes" className="card subtle" title="How steps run">
         <ul className="notes">
           <li><strong>Skill</strong> — the step's model is prompted with the selected skill (or a built-in prompt when set to Default) plus the ticket, branch and worktree.</li>
           <li><strong>Script</strong> — a command run in the worktree with <code>AMA_TICKET_KEY</code>, <code>AMA_BRANCH</code>, <code>AMA_BASE</code>, <code>AMA_WORKTREE</code>, <code>AMA_PR_URL</code> and friends set. Exit code 0 means success.</li>
@@ -98,7 +95,7 @@ export default function Workflow({ tick }) {
           <li><strong>Agents never poll.</strong> Watch PR is always a script, and the data an agent needs from Jira or GitHub is collected by a script first: <code>scripts/fetch-ticket.mjs</code> writes <code>.all-my-agents/TICKET.md</code> before Plan, and <code>scripts/fetch-pr-feedback.sh</code> writes <code>.all-my-agents/PR_FEEDBACK.md</code> before Resolve PR Feedback.</li>
           <li><strong>Watch PR</strong> exits non-zero when checks fail or changes are requested; the stream then runs <strong>Resolve PR Feedback</strong> and watches again (up to the limit in Settings). When it is green the stream moves to <strong>In Code review</strong>.</li>
         </ul>
-      </section>
+      </Section>
     </div>
   );
 }

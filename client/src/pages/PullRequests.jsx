@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, timeAgo, useApi } from '../api.js';
 import { toast } from '../App.jsx';
-import { Empty, Spinner, Tabs } from '../components/ui.jsx';
+import { Empty, Section, Spinner, Tabs } from '../components/ui.jsx';
 import { BranchIcon, CheckIcon } from '../components/Icons.jsx';
 import { CopyButton } from '../components/PathTools.jsx';
 
@@ -47,13 +47,7 @@ export default function PullRequests({ tick }) {
   };
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <div className="card-title">
-          <h2>Pull Requests</h2>
-          {prs.loading && <Spinner />}
-        </div>
-      </div>
+    <Section id="prs.main" title="Pull Requests" meta={prs.loading && <Spinner />}>
       <Tabs
         size="sm"
         value={tab}
@@ -117,6 +111,6 @@ export default function PullRequests({ tick }) {
         </table>
         {!list.length && !prs.loading && <Empty>{tab === 'mine' ? 'No open pull requests.' : 'Nobody is waiting on your review.'}</Empty>}
       </div>
-    </section>
+    </Section>
   );
 }

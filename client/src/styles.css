@@ -662,3 +662,34 @@ button.chip, a.chip { cursor: pointer; }
 .closeout-reqs td { font-size: 12.5px; vertical-align: top; padding: 6px 8px; }
 .ticket-dropped .ticket-title { text-decoration: line-through; color: var(--muted); }
 .epic-tickets .epic-chip { margin-left: 6px; }
+
+/* ---- collapsible sections ------------------------------------------------------ */
+/* Classes below set display, so make the hidden attribute win over them. */
+[hidden] { display: none !important; }
+.collapse-toggle {
+  font: inherit; color: inherit; letter-spacing: inherit; text-align: left;
+  background: none; border: 0; padding: 0; margin: 0 0 0 -4px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px; border-radius: 6px;
+}
+.collapse-toggle:hover .collapse-chevron { color: var(--text); }
+.collapse-toggle:focus-visible, .doc-collapse:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.collapse-chevron { flex: none; color: var(--muted); transition: transform 0.15s ease; }
+.collapse-chevron.open { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .collapse-chevron { transition: none; } }
+.card.collapsed > .card-head { margin-bottom: 0; }
+.card.subtle .card-title h2 { font-size: 13px; }
+.card.subtle > .card-head { margin-bottom: 6px; }
+.card.subtle.collapsed > .card-head { margin-bottom: 0; }
+.lane-grid > .collapsed { align-self: start; }
+/* Peter */
+.idea-list-body { display: flex; flex-direction: column; gap: 6px; }
+.idea-list.collapsed .idea-list-head { margin-bottom: 0; }
+.idea-head.collapsed { padding-bottom: 16px; }
+.chat-title h3 { font-size: 14px; font-weight: 700; }
+.chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chat.collapsed { height: auto; min-height: 0; }
+.chat.collapsed .chat-head { border-bottom: 0; }
+.docs.collapsed { min-height: 0; }
+.docs.collapsed .doc-tabs { border-bottom: 0; }
+.doc-tabs { align-items: center; }
+.doc-collapse { margin-left: auto; flex: none; }

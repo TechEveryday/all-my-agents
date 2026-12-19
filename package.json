@@ -11,7 +11,8 @@
     "dev": "node --watch-path=server server/index.js --dev",
     "build": "vite build",
     "start": "vite build && node server/index.js",
-    "screenshots": "node tools/screenshots/capture.mjs"
+    "screenshots": "node tools/screenshots/capture.mjs",
+    "test": "node --test client/src/*.test.js"
   },
   "dependencies": {
     "express": "^4.21.2",

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { LaneChip } from './Streams.jsx';
 import { api, useApi, useEvent } from '../api.js';
 import { toast } from '../App.jsx';
-import { Empty, Field, Modal, Spinner, Tabs } from '../components/ui.jsx';
+import { Empty, Field, Modal, Section, Spinner, Tabs } from '../components/ui.jsx';
 import { ExternalIcon, FolderIcon, GearIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx';
 import FolderInput, { parseGithubRepo } from '../components/FolderInput.jsx';
 
@@ -76,105 +76,106 @@ export default function TodoQueue({ tick, onClaimed }) {
   };
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <div className="card-title">
-          <h2>To Do</h2>
-          {todos.loading && <Spinner />}
-        </div>
-        <div className="toolbar">
-          {selectedVisible.length > 0 && (
-            <>
-              {selectedVisible.some((i) => i.type === 'other') && (
-                <button className="btn ghost" onClick={removeOther}><TrashIcon width={15} height={15} /> Remove</button>
-              )}
-              <button className="btn primary" onClick={() => claim(selectedVisible.map((i) => i.id))}>
-                Claim {selectedVisible.length}
-              </button>
-            </>
-          )}
-          <button className="btn" onClick={() => setModal('add')} title="Add a task to Other">
-            <PlusIcon width={15} height={15} /> Add
-          </button>
-          <button className="icon-btn" onClick={() => setModal('sources')} title="Configure where To Do items come from" aria-label="Configure sources">
-            <GearIcon />
-          </button>
-        </div>
-      </div>
-
-      <Tabs tabs={tabs} value={tab} onChange={(t) => { setTab(t); setSelected(new Set()); }} onRename={rename} size="sm" />
-
-      {errors.length > 0 && (
-        <div className="alert">
-          {errors.map((e) => (
-            <div key={e.sourceId}><strong>{e.label}:</strong> {e.error}</div>
-          ))}
-        </div>
-      )}
-
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th className="col-check">
-                <input
-                  type="checkbox"
-                  aria-label="Select all"
-                  checked={allChecked}
-                  onChange={() => setSelected(allChecked ? new Set() : new Set(visible.map((i) => i.id)))}
-                />
-              </th>
-              <th className="col-key">Key</th>
-              <th>Summary</th>
-              <th className="col-assignee">Unassigned</th>
-              <th className="col-action">Claim</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((i) => (
-              <tr key={i.id} className={selected.has(i.id) ? 'selected' : ''} onClick={() => toggle(i.id)}>
-                <td className="col-check" onClick={(e) => e.stopPropagation()}>
-                  <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggle(i.id)} aria-label={`Select ${i.key}`} />
-                </td>
-                <td className="col-key">
-                  {i.url ? (
-                    <a href={i.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="key-link">
-                      {i.key}
-                    </a>
-                  ) : (
-                    <span className="key-link plain">{i.key}</span>
-                  )}
-                  {tab === 'all' && <span className={`src-tag src-${i.type}`}>{i.type === 'other' ? tabNames.other : srcById[i.sourceId]?.label}</span>}
-                </td>
-                <td className="summary">
-                  {i.summary}
-                  <LaneChip lane={i.lane} proposal={i.proposal} />
-                  {i.status && <span className="muted small"> · {i.status}</span>}
-                </td>
-                <td className="col-assignee">
-                  {i.assignee ? <span className="muted">{i.assignee}</span> : <span className="pill pill-green">Unassigned</span>}
-                </td>
-                <td className="col-action" onClick={(e) => e.stopPropagation()}>
-                  <button className="btn sm primary-soft" disabled={claiming.has(i.id)} onClick={() => claim([i.id])}>
-                    {claiming.has(i.id) ? <Spinner /> : 'Claim'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!visible.length && !todos.loading && (
-          <Empty>
-            {tab === 'other' ? (
-              <>Nothing here yet. Use <strong>Add</strong> for tasks that aren't a Jira ticket or GitHub issue.</>
-            ) : srcList.length === 0 && tab === 'all' && items.length === 0 ? (
-              <>No sources yet. Click the <GearIcon width={14} height={14} /> to pull in Jira or GitHub issues.</>
-            ) : (
-              'Queue is empty. Nice.'
+    <>
+      <Section
+        id="work.todo"
+        title="To Do"
+        meta={todos.loading && <Spinner />}
+        actions={
+          <div className="toolbar">
+            {selectedVisible.length > 0 && (
+              <>
+                {selectedVisible.some((i) => i.type === 'other') && (
+                  <button className="btn ghost" onClick={removeOther}><TrashIcon width={15} height={15} /> Remove</button>
+                )}
+                <button className="btn primary" onClick={() => claim(selectedVisible.map((i) => i.id))}>
+                  Claim {selectedVisible.length}
+                </button>
+              </>
             )}
-          </Empty>
+            <button className="btn" onClick={() => setModal('add')} title="Add a task to Other">
+              <PlusIcon width={15} height={15} /> Add
+            </button>
+            <button className="icon-btn" onClick={() => setModal('sources')} title="Configure where To Do items come from" aria-label="Configure sources">
+              <GearIcon />
+            </button>
+          </div>
+        }
+      >
+        <Tabs tabs={tabs} value={tab} onChange={(t) => { setTab(t); setSelected(new Set()); }} onRename={rename} size="sm" />
+
+        {errors.length > 0 && (
+          <div className="alert">
+            {errors.map((e) => (
+              <div key={e.sourceId}><strong>{e.label}:</strong> {e.error}</div>
+            ))}
+          </div>
         )}
-      </div>
+
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th className="col-check">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all"
+                    checked={allChecked}
+                    onChange={() => setSelected(allChecked ? new Set() : new Set(visible.map((i) => i.id)))}
+                  />
+                </th>
+                <th className="col-key">Key</th>
+                <th>Summary</th>
+                <th className="col-assignee">Unassigned</th>
+                <th className="col-action">Claim</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((i) => (
+                <tr key={i.id} className={selected.has(i.id) ? 'selected' : ''} onClick={() => toggle(i.id)}>
+                  <td className="col-check" onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggle(i.id)} aria-label={`Select ${i.key}`} />
+                  </td>
+                  <td className="col-key">
+                    {i.url ? (
+                      <a href={i.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="key-link">
+                        {i.key}
+                      </a>
+                    ) : (
+                      <span className="key-link plain">{i.key}</span>
+                    )}
+                    {tab === 'all' && <span className={`src-tag src-${i.type}`}>{i.type === 'other' ? tabNames.other : srcById[i.sourceId]?.label}</span>}
+                  </td>
+                  <td className="summary">
+                    {i.summary}
+                    <LaneChip lane={i.lane} proposal={i.proposal} />
+                    {i.status && <span className="muted small"> · {i.status}</span>}
+                  </td>
+                  <td className="col-assignee">
+                    {i.assignee ? <span className="muted">{i.assignee}</span> : <span className="pill pill-green">Unassigned</span>}
+                  </td>
+                  <td className="col-action" onClick={(e) => e.stopPropagation()}>
+                    <button className="btn sm primary-soft" disabled={claiming.has(i.id)} onClick={() => claim([i.id])}>
+                      {claiming.has(i.id) ? <Spinner /> : 'Claim'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!visible.length && !todos.loading && (
+            <Empty>
+              {tab === 'other' ? (
+                <>Nothing here yet. Use <strong>Add</strong> for tasks that aren't a Jira ticket or GitHub issue.</>
+              ) : srcList.length === 0 && tab === 'all' && items.length === 0 ? (
+                <>No sources yet. Click the <GearIcon width={14} height={14} /> to pull in Jira or GitHub issues.</>
+              ) : (
+                'Queue is empty. Nice.'
+              )}
+            </Empty>
+          )}
+        </div>
+      </Section>
 
       {modal === 'sources' && (
         <SourcesModal
@@ -212,7 +213,7 @@ export default function TodoQueue({ tick, onClaimed }) {
           }}
         />
       )}
-    </section>
+    </>
   );
 }
 

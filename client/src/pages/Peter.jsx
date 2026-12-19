@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, useApi, useEvent, timeAgo, clockTime } from '../api.js';
 import { toast } from '../App.jsx';
-import { Empty, Spinner, StatusBadge } from '../components/ui.jsx';
+import { CollapseToggle, Empty, Spinner, StatusBadge, useCollapsed } from '../components/ui.jsx';
 import { LaneChip } from './Streams.jsx';
-import { PlusIcon, SendIcon, StopIcon, TrashIcon, ExternalIcon, CheckIcon } from '../components/Icons.jsx';
+import { PlusIcon, SendIcon, StopIcon, TrashIcon, ExternalIcon, CheckIcon, ChevronIcon } from '../components/Icons.jsx';
 
 // The pipeline an idea moves through. Each stage names who does the work.
 const PIPELINE = [
@@ -71,29 +71,33 @@ export default function Peter({ tick, onOpenRail }) {
 
   const ideas = list.data?.ideas || [];
   const current = ideas.find((i) => i.id === selected) || (creating ? null : ideas[0]);
+  const [listCollapsed, toggleList] = useCollapsed('peter.ideas');
+  const listId = useId();
 
   return (
     <section className="peter">
-      <aside className="card idea-list">
+      <aside className={`card idea-list collapsible ${listCollapsed ? 'collapsed' : ''}`}>
         <div className="idea-list-head">
-          <h2>Ideas</h2>
+          <h2><CollapseToggle collapsed={listCollapsed} onToggle={toggleList} controls={listId}>Ideas</CollapseToggle></h2>
           <button className="btn sm primary" onClick={() => { setCreating(true); setSelected(null); }}>
             <PlusIcon width={13} height={13} /> New idea
           </button>
         </div>
-        {!list.data && <Spinner />}
-        {list.data && ideas.length === 0 && <p className="muted small">No ideas yet. Start one and talk it through with Peter.</p>}
-        {ideas.map((i) => (
-          <button key={i.id} className={`idea-item ${current?.id === i.id && !creating ? 'active' : ''}`} onClick={() => { setCreating(false); setSelected(i.id); }}>
-            <div className="idea-item-title">{i.title}</div>
-            <div className="idea-item-meta">
-              <span className="mono">{i.repo}</span>
-              <IdeaStage idea={i} />
-              {(i.running || i.busy) && <span className="pulse" />}
-            </div>
-            <div className="idea-item-time">{timeAgo(i.updatedAt)}</div>
-          </button>
-        ))}
+        <div id={listId} className="idea-list-body" hidden={listCollapsed}>
+          {!list.data && <Spinner />}
+          {list.data && ideas.length === 0 && <p className="muted small">No ideas yet. Start one and talk it through with Peter.</p>}
+          {ideas.map((i) => (
+            <button key={i.id} className={`idea-item ${current?.id === i.id && !creating ? 'active' : ''}`} onClick={() => { setCreating(false); setSelected(i.id); }}>
+              <div className="idea-item-title">{i.title}</div>
+              <div className="idea-item-meta">
+                <span className="mono">{i.repo}</span>
+                <IdeaStage idea={i} />
+                {(i.running || i.busy) && <span className="pulse" />}
+              </div>
+              <div className="idea-item-time">{timeAgo(i.updatedAt)}</div>
+            </button>
+          ))}
+        </div>
       </aside>
 
       {creating || !current ? (
@@ -215,14 +219,16 @@ function IdeaView({ idea, onOpenRail }) {
     if (!window.confirm(`Delete “${idea.title}”? Its epic and tickets, if any, are left alone.`)) return;
     await api(`/ideas/${idea.id}`, { method: 'DELETE' }).catch((e) => toast(e.message, 'error'));
   };
+  const [headCollapsed, toggleHead] = useCollapsed('peter.idea');
+  const stepperId = useId();
 
   return (
     <div className="idea-view">
-      <div className="card idea-head">
+      <div className={`card idea-head collapsible ${headCollapsed ? 'collapsed' : ''}`}>
         <div className="idea-head-top">
           <div>
             <div className="eyebrow">{idea.ghRepo || idea.repo}{idea.costUsd ? ` · $${idea.costUsd.toFixed(2)}` : ''}</div>
-            <h2>{idea.title}</h2>
+            <h2><CollapseToggle collapsed={headCollapsed} onToggle={toggleHead} controls={stepperId}>{idea.title}</CollapseToggle></h2>
           </div>
           <div className="idea-head-actions">
             {idea.stage === 'dropped'
@@ -231,7 +237,9 @@ function IdeaView({ idea, onOpenRail }) {
             <button className="btn sm ghost" onClick={remove} title="Delete idea"><TrashIcon width={14} height={14} /></button>
           </div>
         </div>
-        <Stepper idea={idea} />
+        <div id={stepperId} hidden={headCollapsed}>
+          <Stepper idea={idea} />
+        </div>
       </div>
 
       <div className="idea-body">
@@ -269,9 +277,12 @@ function Chat({ idea, messages, working, act }) {
   const [text, setText] = useState('');
   const [showTools, setShowTools] = useState(false);
   const feed = useRef(null);
+  const [collapsed, toggle] = useCollapsed('peter.chat');
+  const bodyId = useId();
   useEffect(() => {
+    // Also on expand: a hidden feed can't be scrolled.
     feed.current?.scrollTo({ top: feed.current.scrollHeight });
-  }, [messages.length, working]);
+  }, [messages.length, working, collapsed]);
 
   const send = () => {
     if (!text.trim()) return;
@@ -287,51 +298,53 @@ function Chat({ idea, messages, working, act }) {
   const canRequirements = idea.verdict && !idea.epic;
 
   return (
-    <div className="card chat">
+    <div className={`card chat collapsible ${collapsed ? 'collapsed' : ''}`}>
       <div className="chat-head">
         <div className="peter-avatar sm">P</div>
         <div className="chat-title">
-          <strong>Peter</strong>
+          <h3><CollapseToggle collapsed={collapsed} onToggle={toggle} controls={bodyId}>Peter</CollapseToggle></h3>
           <span className="muted small">Product manager · reads the code, never changes it</span>
         </div>
-        {tools > 0 && (
+        {tools > 0 && !collapsed && (
           <label className="toggle-chip chip">
             <input type="checkbox" checked={showTools} onChange={(e) => setShowTools(e.target.checked)} /> {tools} code look-ups
           </label>
         )}
       </div>
-      <div className="feed chat-feed" ref={feed}>
-        {visible.length === 0 && !working && <Empty>Say hello to Peter and describe what you have in mind.</Empty>}
-        {visible.map((e, i) => <ChatEntry key={i} e={e} />)}
-        {working && (
-          <div className="entry entry-thinking">
-            <Spinner /> {RUNNING_LABEL[idea.running] || 'Working…'}
-          </div>
-        )}
-      </div>
-      <div className="composer">
-        <textarea
-          rows={2}
-          value={text}
-          placeholder={working ? 'Peter is busy; you can type your next message…' : 'Message Peter'}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !working) { e.preventDefault(); send(); } }}
-        />
-        <div className="composer-bar">
-          <button className="btn sm" disabled={working || !messages.length} onClick={() => act('vet')}>Vet this idea</button>
-          <button className="btn sm" disabled={working || !canRequirements} onClick={() => act('requirements')}
-            title={idea.verdict ? 'Peter writes the epic requirements from your conversation' : 'Have Peter vet the idea first'}>
-            {idea.requirements ? 'Rewrite requirements' : 'Write requirements'}
-          </button>
-          <span style={{ flex: 1 }} />
+      <div id={bodyId} className="chat-body" hidden={collapsed}>
+        <div className="feed chat-feed" ref={feed}>
+          {visible.length === 0 && !working && <Empty>Say hello to Peter and describe what you have in mind.</Empty>}
+          {visible.map((e, i) => <ChatEntry key={i} e={e} />)}
           {working && (
-            <button className="btn sm danger-soft" onClick={() => api(`/ideas/${idea.id}/stop`, { method: 'POST' })}>
-              <StopIcon width={13} height={13} /> Stop
-            </button>
+            <div className="entry entry-thinking">
+              <Spinner /> {RUNNING_LABEL[idea.running] || 'Working…'}
+            </div>
           )}
-          <button className="btn sm primary" onClick={send} disabled={working || !text.trim()}>
-            <SendIcon width={13} height={13} /> Send
-          </button>
+        </div>
+        <div className="composer">
+          <textarea
+            rows={2}
+            value={text}
+            placeholder={working ? 'Peter is busy; you can type your next message…' : 'Message Peter'}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !working) { e.preventDefault(); send(); } }}
+          />
+          <div className="composer-bar">
+            <button className="btn sm" disabled={working || !messages.length} onClick={() => act('vet')}>Vet this idea</button>
+            <button className="btn sm" disabled={working || !canRequirements} onClick={() => act('requirements')}
+              title={idea.verdict ? 'Peter writes the epic requirements from your conversation' : 'Have Peter vet the idea first'}>
+              {idea.requirements ? 'Rewrite requirements' : 'Write requirements'}
+            </button>
+            <span style={{ flex: 1 }} />
+            {working && (
+              <button className="btn sm danger-soft" onClick={() => api(`/ideas/${idea.id}/stop`, { method: 'POST' })}>
+                <StopIcon width={13} height={13} /> Stop
+              </button>
+            )}
+            <button className="btn sm primary" onClick={send} disabled={working || !text.trim()}>
+              <SendIcon width={13} height={13} /> Send
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -425,17 +438,34 @@ function Documents({ idea, streams, defaults, working, act, edit, onOpenRail }) 
     { id: 'spec', label: 'Spec', ready: Boolean(idea.spec) },
     { id: 'epic', label: idea.epic ? 'Epic & tickets' : 'Plan', ready: Boolean(idea.epic || idea.plan) },
   ];
+  const [collapsed, toggle, setCollapsed] = useCollapsed('peter.docs');
+  const bodyId = useId();
 
   return (
-    <div className="card docs">
+    <div className={`card docs collapsible ${collapsed ? 'collapsed' : ''}`}>
       <div className="doc-tabs">
         {tabs.map((t) => (
-          <button key={t.id} className={`doc-tab ${tab === t.id ? 'active' : ''} ${t.ready ? 'ready' : ''}`} onClick={() => setTab(t.id)}>
+          <button
+            key={t.id}
+            className={`doc-tab ${tab === t.id ? 'active' : ''} ${t.ready ? 'ready' : ''}`}
+            onClick={() => { setTab(t.id); setCollapsed(false); }}
+          >
             {t.ready && <span className="doc-dot" />} {t.label}
           </button>
         ))}
+        <button
+          type="button"
+          className="icon-btn sm doc-collapse"
+          aria-expanded={!collapsed}
+          aria-controls={bodyId}
+          aria-label={collapsed ? 'Expand documents' : 'Collapse documents'}
+          title={collapsed ? 'Expand' : 'Collapse'}
+          onClick={toggle}
+        >
+          <ChevronIcon className={`collapse-chevron ${collapsed ? '' : 'open'}`} width={16} height={16} />
+        </button>
       </div>
-      <div className="doc-body">
+      <div id={bodyId} className="doc-body" hidden={collapsed}>
         {tab === 'verdict' && (idea.verdict
           ? <VerdictCard verdict={idea.verdict} large />
           : <Empty>Chat with Peter, then ask him to vet the idea. His recommendation shows up here.</Empty>)}

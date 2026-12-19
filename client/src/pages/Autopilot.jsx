@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, useApi, useEvent, timeAgo } from '../api.js';
 import { toast } from '../App.jsx';
-import { Field, ModelSelect, Spinner, StatusBadge } from '../components/ui.jsx';
+import { Field, ModelSelect, Section, Spinner, StatusBadge } from '../components/ui.jsx';
 import { ExternalIcon } from '../components/Icons.jsx';
 
 const LANE_BLURB = {
@@ -40,17 +40,17 @@ export default function Autopilot({ tick, streams, onOpenRail }) {
 
   return (
     <div className="stack">
-      <section className="card">
-        <div className="card-head">
-          <div className="card-title">
-            <h2>Autopilot</h2>
-            <span className="muted small">{status.busy} stream{status.busy === 1 ? '' : 's'} working · cap {cfg.maxParallel}</span>
-          </div>
+      <Section
+        id="autopilot.main"
+        title="Autopilot"
+        meta={<span className="muted small">{status.busy} stream{status.busy === 1 ? '' : 's'} working · cap {cfg.maxParallel}</span>}
+        actions={
           <label className="switch">
             <input type="checkbox" checked={cfg.enabled} onChange={(e) => save({ enabled: e.target.checked })} />
             <span>{cfg.enabled ? 'On' : 'Off'}</span>
           </label>
-        </div>
+        }
+      >
         <p className="muted small">
           Keeps a stream going in each lane, every one in its own branch and worktree, with its agent acting as chief of staff that delegates to parallel subagents.
           A product manager per repo files proposals as GitHub issues (label <code>ama-proposal</code>) that the lanes pick up.
@@ -70,19 +70,23 @@ export default function Autopilot({ tick, streams, onOpenRail }) {
             <input type="number" min={1} max={50} value={cfg.maxParallel} onChange={(e) => setCfg({ ...cfg, maxParallel: e.target.value })} onBlur={() => save({ maxParallel: Number(cfg.maxParallel) })} />
           </Field>
         </div>
-      </section>
+      </Section>
 
       <div className="lane-grid">
         {Object.entries(status.lanes).map(([id, lane]) => {
           const l = cfg.lanes[id];
           return (
-            <section key={id} className={`card lane lane-${id} ${l.enabled ? '' : 'off'}`}>
-              <div className="card-head">
-                <div className="card-title"><h2><span className={`lane-dot lane-${id}`} /> {lane.label}</h2></div>
+            <Section
+              key={id}
+              id={`autopilot.lane.${id}`}
+              className={`card lane lane-${id} ${l.enabled ? '' : 'off'}`}
+              title={<><span className={`lane-dot lane-${id}`} /> {lane.label}</>}
+              actions={
                 <label className="switch sm">
-                  <input type="checkbox" checked={l.enabled} onChange={(e) => saveLane(id, { enabled: e.target.checked })} />
+                  <input type="checkbox" checked={l.enabled} onChange={(e) => saveLane(id, { enabled: e.target.checked })} aria-label={`${lane.label} lane`} />
                 </label>
-              </div>
+              }
+            >
               <p className="muted small">{LANE_BLURB[id]}</p>
               <div className="lane-stats">
                 <span><strong>{lane.active.length}</strong>/{l.target} working</span>
@@ -108,22 +112,22 @@ export default function Autopilot({ tick, streams, onOpenRail }) {
                 </label>
               </div>
               {lane.lastSpawnAt && <div className="muted xsmall">Last started {timeAgo(lane.lastSpawnAt)}</div>}
-            </section>
+            </Section>
           );
         })}
       </div>
 
-      <section className="card">
-        <div className="card-head">
-          <div className="card-title">
-            <h2>Product manager</h2>
-            <span className="muted small">Reviews each repo and files concrete proposals for the lanes</span>
-          </div>
+      <Section
+        id="autopilot.pm"
+        title="Product manager"
+        meta={<span className="muted small">Reviews each repo and files concrete proposals for the lanes</span>}
+        actions={
           <label className="switch">
             <input type="checkbox" checked={cfg.pm.enabled} onChange={(e) => savePm({ enabled: e.target.checked })} />
             <span>{cfg.pm.enabled ? 'On' : 'Off'}</span>
           </label>
-        </div>
+        }
+      >
         <div className="grid-2">
           <Field label="Review every (hours)">
             <input type="number" min={1} value={cfg.pm.intervalHours} onChange={(e) => setCfg({ ...cfg, pm: { ...cfg.pm, intervalHours: e.target.value } })} onBlur={() => savePm({ intervalHours: Number(cfg.pm.intervalHours) })} />
@@ -165,7 +169,7 @@ export default function Autopilot({ tick, streams, onOpenRail }) {
           </table>
           {!status.pm.length && <div className="empty">Pick the repos Autopilot works on above.</div>}
         </div>
-      </section>
+      </Section>
     </div>
   );
 }

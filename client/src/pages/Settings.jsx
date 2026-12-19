@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, useApi } from '../api.js';
 import { toast } from '../App.jsx';
-import { Field, ModelSelect, Spinner } from '../components/ui.jsx';
+import { Field, ModelSelect, Section, Spinner } from '../components/ui.jsx';
 import { PlusIcon, RefreshIcon, TrashIcon } from '../components/Icons.jsx';
 import FolderInput from '../components/FolderInput.jsx';
 
@@ -41,8 +41,7 @@ function Workplace({ tick, onSaved }) {
   };
 
   return (
-    <section className="card">
-      <div className="card-head"><div className="card-title"><h2>Workplace</h2></div></div>
+    <Section id="settings.workplace" title="Workplace">
       <div className="stack-sm">
         <Field label="Repos folder" hint={repos.data ? `${repos.data.repos.length} git repositor${repos.data.repos.length === 1 ? 'y' : 'ies'} found` : 'Where all of your repos/projects live locally'}>
           <FolderInput label="Choose folder" placeholder="/Users/you/repos" value={s.reposRoot} prompt="Choose the folder that holds your repos" onChange={(reposRoot) => save({ reposRoot })} />
@@ -126,7 +125,7 @@ function Workplace({ tick, onSaved }) {
           </Field>
         </div>
       </div>
-    </section>
+    </Section>
   );
 }
 
@@ -170,14 +169,12 @@ function EnvSection({ tick }) {
   };
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <div className="card-title">
-          <h2>Environment</h2>
-          <span className="muted small">Stored in <code>.env</code> next to the app (git-ignored). Tokens are never sent back to the browser.</span>
-        </div>
-        <button className="btn primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save .env'}</button>
-      </div>
+    <Section
+      id="settings.env"
+      title="Environment"
+      meta={<span className="muted small">Stored in <code>.env</code> next to the app (git-ignored). Tokens are never sent back to the browser.</span>}
+      actions={<button className="btn primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save .env'}</button>}
+    >
       <div className="grid-2">
         {groups.map(([group, fields]) => (
           <div key={group} className="env-group">
@@ -201,7 +198,7 @@ function EnvSection({ tick }) {
           </div>
         ))}
       </div>
-    </section>
+    </Section>
   );
 }
 
@@ -237,14 +234,12 @@ function Harnesses({ tick, onSaved }) {
   const set = (id, patch) => setList(list.map((h) => (h.id === id ? { ...h, ...patch } : h)));
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <div className="card-title">
-          <h2>Agent harnesses</h2>
-          <span className="muted small">Installed CLIs that run your workflow steps. Their models show up in the Workflow tab.</span>
-        </div>
-        <button className="btn" onClick={detect} disabled={detecting}><RefreshIcon width={15} height={15} /> {detecting ? 'Detecting…' : 'Auto-detect'}</button>
-      </div>
+    <Section
+      id="settings.harnesses"
+      title="Agent harnesses"
+      meta={<span className="muted small">Installed CLIs that run your workflow steps. Their models show up in the Workflow tab.</span>}
+      actions={<button className="btn" onClick={detect} disabled={detecting}><RefreshIcon width={15} height={15} /> {detecting ? 'Detecting…' : 'Auto-detect'}</button>}
+    >
       {!list ? <Spinner /> : (
         <div className="table-wrap">
           <table className="table">
@@ -281,7 +276,7 @@ function Harnesses({ tick, onSaved }) {
           </table>
         </div>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -309,14 +304,12 @@ function Skills({ tick }) {
   const removeCustom = async (name) => skills.setData(await api('/skills', { method: 'PUT', body: { custom: customList.filter((c) => c.name !== name) } }));
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <div className="card-title">
-          <h2>Skills &amp; plugins</h2>
-          <span className="muted small">Found in ~/.claude, ~/.cursor, ~/.codex, installed plugins, marketplaces, and your repos. Enabled skills appear in the Workflow tab's Skill dropdown.</span>
-        </div>
-        <button className="btn" onClick={() => skills.reload()}><RefreshIcon width={15} height={15} /> Rescan</button>
-      </div>
+    <Section
+      id="settings.skills"
+      title={<>Skills &amp; plugins</>}
+      meta={<span className="muted small">Found in ~/.claude, ~/.cursor, ~/.codex, installed plugins, marketplaces, and your repos. Enabled skills appear in the Workflow tab's Skill dropdown.</span>}
+      actions={<button className="btn" onClick={() => skills.reload()}><RefreshIcon width={15} height={15} /> Rescan</button>}
+    >
       <div className="input-row">
         <input placeholder="Filter skills…" value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="check inline"><input type="checkbox" checked={onlyEnabled} onChange={(e) => setOnlyEnabled(e.target.checked)} /> Enabled only</label>
@@ -351,6 +344,6 @@ function Skills({ tick }) {
         </select>
         <button className="btn" type="submit" disabled={!custom.name.trim()}><PlusIcon width={14} height={14} /> Add skill</button>
       </form>
-    </section>
+    </Section>
   );
 }
