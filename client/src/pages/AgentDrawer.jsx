@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, clockTime, useEvent } from '../api.js';
+import { api, useEvent } from '../api.js';
+import { entryDateTime, entryIso, entryLabel, entryTime } from '../activity.js';
 import { toast } from '../App.jsx';
 import { ModelSelect, Spinner, StatusBadge } from '../components/ui.jsx';
 import { BranchIcon, CodeIcon, ExternalIcon, SendIcon, StopIcon, XIcon } from '../components/Icons.jsx';
@@ -142,12 +143,22 @@ export default function AgentDrawer({ stream, models, onClose }) {
   );
 }
 
+function Stamp({ ts, suffix }) {
+  const time = entryTime(ts);
+  if (!time && !suffix) return null;
+  return (
+    <time dateTime={entryIso(ts)} title={entryDateTime(ts) || undefined}>
+      {[time, suffix].filter(Boolean).join(' · ')}
+    </time>
+  );
+}
+
 function Entry({ e }) {
   if (e.kind === 'step') {
     return (
       <div className="entry entry-step">
         <span>{e.text}</span>
-        <time>{clockTime(e.ts)}</time>
+        <Stamp ts={e.ts} />
       </div>
     );
   }
@@ -155,21 +166,27 @@ function Entry({ e }) {
     return (
       <div className="entry entry-user">
         <div className="bubble">{e.text}</div>
-        <time>{clockTime(e.ts)} · {e.model}</time>
+        <Stamp ts={e.ts} suffix={e.model} />
       </div>
     );
   }
   if (e.kind === 'prompt') {
     return (
-      <details className="entry entry-prompt">
-        <summary>Prompt sent{e.model ? ` to ${e.model}` : ''} <time>{clockTime(e.ts)}</time></summary>
+      <details className="entry entry-box entry-prompt">
+        <summary className="entry-head">
+          <span className="entry-who">Prompt sent{e.model ? ` to ${e.model}` : ''}</span>
+          <Stamp ts={e.ts} />
+        </summary>
         <pre>{e.text}</pre>
       </details>
     );
   }
   return (
-    <div className={`entry entry-${e.kind}`}>
-      {e.kind === 'agent' && e.model && <div className="entry-who">{e.model}</div>}
+    <div className={`entry entry-box entry-${e.kind}`}>
+      <div className="entry-head">
+        <span className="entry-who">{entryLabel(e)}</span>
+        <Stamp ts={e.ts} />
+      </div>
       <div className="entry-text">{e.text}</div>
     </div>
   );

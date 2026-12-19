@@ -332,6 +332,28 @@ button.chip, a.chip { cursor: pointer; }
 .entry-user .bubble { background: var(--accent); color: white; border-radius: 12px 12px 4px 12px; padding: 8px 12px; text-align: left; white-space: pre-wrap; }
 .entry-prompt summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .entry-prompt pre { white-space: pre-wrap; font-family: var(--mono); font-size: 11.5px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; }
+/* Agent Activity: every entry sits in its own box with a label and a timestamp. */
+.entry-box {
+  background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--border-strong);
+  border-radius: 8px; padding: 7px 11px 8px; min-width: 0;
+}
+.entry-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 3px; }
+.entry-head .entry-who { margin-bottom: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-head time { flex-shrink: 0; }
+.entry-box .entry-who { color: var(--muted); text-transform: none; }
+.entry-box.entry-agent { border-left-color: var(--accent); padding: 9px 12px; }
+.entry-box.entry-agent .entry-who { color: var(--accent-text); }
+.entry-box.entry-tool { border-left-color: var(--accent); }
+.entry-box.entry-log-err { border-left-color: var(--amber); }
+.entry-box.entry-log-err .entry-who { color: var(--amber); }
+.entry-box.entry-error { border-left-color: var(--red); background: var(--red-soft); }
+.entry-box.entry-error .entry-who { color: var(--red); }
+.entry-box.entry-error .entry-text { background: none; padding: 0; border-radius: 0; }
+.entry-box.entry-prompt summary { list-style: none; }
+.entry-box.entry-prompt summary::-webkit-details-marker { display: none; }
+.entry-box.entry-prompt summary .entry-who::before { content: '▸ '; }
+.entry-box.entry-prompt[open] summary .entry-who::before { content: '▾ '; }
+.entry-box.entry-prompt pre { background: var(--card-2); }
 .composer { border-top: 1px solid var(--border); padding: 12px 20px 16px; display: flex; flex-direction: column; gap: 8px; }
 .composer-bar { display: flex; gap: 8px; align-items: center; }
 .model-select { width: auto; max-width: 260px; }
