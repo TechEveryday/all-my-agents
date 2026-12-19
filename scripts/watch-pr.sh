@@ -6,6 +6,11 @@
 # Env: AMA_BRANCH (defaults to current branch), WATCH_INTERVAL (s, default 30), WATCH_TIMEOUT (s, default 2700)
 set -uo pipefail
 
+command -v gh >/dev/null 2>&1 || {
+  echo "GitHub CLI (gh) was not found. Install it from https://cli.github.com (Windows: winget install --id GitHub.cli), run 'gh auth login', then Retry." >&2
+  exit 127
+}
+
 branch="${AMA_BRANCH:-$(git branch --show-current)}"
 interval="${WATCH_INTERVAL:-30}"
 timeout="${WATCH_TIMEOUT:-2700}"

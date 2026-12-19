@@ -50,6 +50,42 @@ export function shellPath(p) {
   return /[\s"'$`\\()&;|<>]/.test(out) ? JSON.stringify(out) : out;
 }
 
+let pathRefreshedAt = 0;
+/**
+ * Windows: pick up programs installed after the dashboard started (a running process keeps the PATH
+ * it started with), by merging in the machine and user PATH from the registry, plus the usual
+ * install folders of tools the scripts use (GitHub CLI, winget, scoop, chocolatey). At most every 30s.
+ */
+export function refreshWindowsPath() {
+  if (!IS_WIN || Date.now() - pathRefreshedAt < 30000) return;
+  pathRefreshedAt = Date.now();
+  const env = process.env;
+  const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'Path';
+  const have = String(env[key] || '').split(';').filter(Boolean);
+  const norm = (p) => p.toLowerCase().replace(/[\\/]+$/, '');
+  const seen = new Set(have.map(norm));
+  const extra = [];
+  try {
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"],
+    { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+    extra.push(...out.trim().split(';'));
+  } catch { /* keep what we have */ }
+  const join = (root, ...parts) => (root ? path.join(root, ...parts) : null);
+  extra.push(
+    join(env.ProgramFiles, 'GitHub CLI'), join(env['ProgramFiles(x86)'], 'GitHub CLI'),
+    join(env.LOCALAPPDATA, 'Programs', 'GitHub CLI'), join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links'),
+    join(env.USERPROFILE, 'scoop', 'shims'), join(env.ProgramData, 'chocolatey', 'bin'),
+  );
+  for (const raw of extra) {
+    const p = raw && raw.trim().replace(/%([^%]+)%/g, (m, v) => env[v] ?? m);
+    if (!p || seen.has(norm(p)) || !fs.existsSync(p)) continue;
+    seen.add(norm(p));
+    have.push(p);
+  }
+  env[key] = have.join(';');
+}
+
 let bashCache;
 /** Git Bash on Windows (never WSL's System32\bash.exe), or null. */
 function gitBash() {
@@ -70,6 +106,7 @@ function gitBash() {
  * On Windows that's Git Bash when it's installed (scripts are bash), otherwise cmd.exe.
  */
 export function shellFor(commandLine) {
+  refreshWindowsPath();
   if (!IS_WIN) return { cmd: process.env.SHELL || '/bin/zsh', args: ['-lc', commandLine] };
   const bash = gitBash();
   return bash ? { cmd: bash, args: ['-lc', commandLine] } : { cmd: 'cmd.exe', args: ['/d', '/s', '/c', commandLine] };

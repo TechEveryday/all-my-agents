@@ -1,7 +1,7 @@
 // GitHub REST/GraphQL client. Uses GITHUB_TOKEN from .env, falling back to the
 // token of an authenticated `gh` CLI.
 import { env } from './env.js';
-import { exec } from './proc.js';
+import { exec, refreshWindowsPath } from './proc.js';
 
 let ghToken = null;
 
@@ -9,9 +9,10 @@ async function token() {
   const fromEnv = env('GITHUB_TOKEN');
   if (fromEnv) return fromEnv;
   if (ghToken) return ghToken;
+  refreshWindowsPath(); // gh may have been installed since the dashboard started
   const r = await exec('gh', ['auth', 'token'], { timeout: 10000 });
-  ghToken = r.ok ? r.stdout.trim() : '';
-  return ghToken;
+  ghToken = r.ok ? r.stdout.trim() || null : null; // not cached when missing: retried after `gh auth login`
+  return ghToken || '';
 }
 
 export async function hasGithubAuth() {

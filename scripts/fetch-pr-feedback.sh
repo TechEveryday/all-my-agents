@@ -7,6 +7,11 @@
 # Optional: FEEDBACK_LOG_LINES (lines of failed log per job, default 120)
 set -uo pipefail
 
+command -v gh >/dev/null 2>&1 || {
+  echo "GitHub CLI (gh) was not found. Install it from https://cli.github.com (Windows: winget install --id GitHub.cli), run 'gh auth login', then Retry." >&2
+  exit 127
+}
+
 branch="${AMA_BRANCH:-$(git branch --show-current)}"
 worktree="${AMA_WORKTREE:-$(pwd)}"
 log_lines="${FEEDBACK_LOG_LINES:-120}"

@@ -3,6 +3,11 @@
 # Env (set by All My Agents): AMA_BRANCH, AMA_BASE, AMA_PR_TITLE, AMA_TICKET_KEY, AMA_TICKET_URL
 set -euo pipefail
 
+command -v gh >/dev/null 2>&1 || {
+  echo "GitHub CLI (gh) was not found. Install it from https://cli.github.com (Windows: winget install --id GitHub.cli), run 'gh auth login', then Retry." >&2
+  exit 127
+}
+
 branch="${AMA_BRANCH:-$(git branch --show-current)}"
 base="${AMA_BASE:-main}"
 title="${AMA_PR_TITLE:-$(git log -1 --pretty=%s)}"
