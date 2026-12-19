@@ -157,7 +157,8 @@ The server binds to `127.0.0.1` only, because it holds your tokens and starts ag
 
 ## Configure
 
-1. **Settings › Workplace**: choose your repos folder (where your projects are cloned), a worktrees folder, and
+1. **Settings › Workplace**: choose your repos folder (where your projects are cloned) and a worktrees folder (both
+   have **Choose folder** buttons that open your machine's folder picker), and
    **Run agents in**: *Cloud sessions* (default) or *This machine*. Leave **Agents act as chief of staff** on so
    agents delegate to parallel subagents.
 2. **Settings › Plugins › Environment**: fill in your Jira and GitHub values. They are written to `.env`
@@ -168,6 +169,11 @@ The server binds to `127.0.0.1` only, because it holds your tokens and starts ag
    step pickers.
 5. **My Work › To Do › ⚙**: add Jira boards (project or JQL) and GitHub repos. Each one becomes a tab;
    double-click any tab to rename it.
+   - For **Repository**, paste the repo's URL straight from your browser (`https://github.com/owner/name`, even a
+     link to an issue or a branch) or type `owner/name`. SSH remotes work too.
+   - For **Local repo**, click **Browse…** to pick your clone in Finder, Explorer or your Linux desktop's folder
+     dialog (zenity or kdialog). If **Repository** is still empty, it's filled in from the clone's GitHub remote.
+     You can also leave **Local repo** empty to use the folder with the repo's name in your repos folder.
 6. **Autopilot** (optional, off by default): pick the repos it works on, set the lane targets and the parallel cap,
    and turn it on.
 

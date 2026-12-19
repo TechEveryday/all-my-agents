@@ -7,7 +7,8 @@ import { APP_ROOT, SCRIPTS_DIR } from './paths.js';
 import { state, save, getStream, updateStream, readActivity, appendActivity, normalizeStep, PREFETCH } from './store.js';
 import { sseHandler, bus } from './events.js';
 import { publicEnv, writeEnv, env, ENV_FIELDS } from './env.js';
-import { appCommit, listRepos } from './git.js';
+import { appCommit, listRepos, githubSlug, parseGithubRepo } from './git.js';
+import { chooseFolder } from './picker.js';
 import { exec, killAll } from './proc.js';
 import { HARNESSES, detect, availableModels, harnessSummary } from './harness.js';
 import { discoverSkills } from './skills.js';
@@ -66,15 +67,19 @@ app.post('/api/todos/claim', route(async (req) => {
 
 app.get('/api/sources', route(() => ({ sources: state.sources, tabNames: state.tabNames, jiraConfigured: jira.jiraConfigured() })));
 app.put('/api/sources', route((req) => {
-  state.sources = (req.body.sources || []).map((s) => ({
+  const incoming = req.body.sources || [];
+  for (const s of incoming) {
+    if (s.type !== 'jira' && !parseGithubRepo(s.repo)) throw Object.assign(new Error(`“${s.repo || ''}” isn't a GitHub repository. Use owner/name or the repo's URL.`), { status: 400 });
+  }
+  state.sources = incoming.map((s) => ({
     id: s.id || `${s.type}-${Math.random().toString(36).slice(2, 8)}`,
     type: s.type === 'jira' ? 'jira' : 'github',
-    label: s.label || (s.type === 'jira' ? 'Jira' : `GH - ${(s.repo || '').split('/')[1] || 'repo'}`),
+    label: s.label || (s.type === 'jira' ? 'Jira' : `GH - ${parseGithubRepo(s.repo).split('/')[1]}`),
     jql: s.jql || '',
     project: s.project || '',
-    repo: s.repo || '',
+    repo: s.type === 'jira' ? '' : parseGithubRepo(s.repo),
     labels: s.labels || '',
-    localRepo: s.localRepo || '',
+    localRepo: (s.localRepo || '').trim(),
   }));
   if (req.body.tabNames) state.tabNames = { ...state.tabNames, ...req.body.tabNames };
   save();
@@ -193,11 +198,11 @@ app.put('/api/settings', route((req) => {
 }));
 app.get('/api/repos', route(() => ({ repos: listRepos(state.settings.reposRoot) })));
 app.post('/api/system/choose-folder', route(async (req) => {
-  if (process.platform !== 'darwin') throw Object.assign(new Error('Native folder picker is only available on macOS — type the path instead.'), { status: 501 });
-  const prompt = String(req.body?.prompt || 'Choose a folder').replace(/"/g, '');
-  const r = await exec('osascript', ['-e', `POSIX path of (choose folder with prompt "${prompt}")`], { timeout: 5 * 60 * 1000 });
-  if (!r.ok) return { path: null }; // cancelled
-  return { path: r.stdout.trim().replace(/\/$/, '') };
+  const r = await chooseFolder({ prompt: req.body?.prompt, start: req.body?.start });
+  if (!r.path || !req.body?.inspect) return r;
+  // Tell the caller whether it's a git repo and which GitHub repo it points at.
+  const isRepo = fs.existsSync(path.join(r.path, '.git'));
+  return { ...r, isRepo, ghRepo: isRepo ? await githubSlug(r.path) : null };
 }));
 
 app.get('/api/env', route(() => ({ fields: publicEnv() })));

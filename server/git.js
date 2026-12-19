@@ -27,11 +27,25 @@ function toWebUrl(remote, suffix) {
 }
 
 /** owner/name parsed from a repo's origin remote, if it is on GitHub. */
+/**
+ * "owner/name" from anything that names a GitHub repo: owner/name, https://github.com/owner/name,
+ * github.com/owner/name.git, git@github.com:owner/name.git, or a link to a page inside the repo
+ * (…/issues/12, …/tree/main). Returns null when it isn't one.
+ */
+export function parseGithubRepo(input) {
+  const t = String(input || '').trim().replace(/\/+$/, '');
+  if (!t) return null;
+  const m =
+    t.match(/^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?(?:www\.)?github\.com[:/]+([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#].*)?$/i) ||
+    t.match(/^([\w.-]+)\/([\w.-]+?)(?:\.git)?$/);
+  if (!m || m[1] === '.' || m[1] === '..') return null;
+  return `${m[1]}/${m[2]}`;
+}
+
 export async function githubSlug(repoPath) {
   const r = await git(repoPath, ['remote', 'get-url', 'origin']);
   if (!r.ok) return null;
-  const m = r.stdout.trim().match(/github\.com[:/](.+?)(?:\.git)?$/);
-  return m ? m[1] : null;
+  return parseGithubRepo(r.stdout.trim());
 }
 
 /** Git repositories directly under the repos folder. */
