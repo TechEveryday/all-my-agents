@@ -231,7 +231,7 @@ export async function runProductManager(repoName) {
     log({ kind: 'prompt', model, text: prompt });
 
     if (getStream(s.id).runtime === 'cloud') {
-      const res = await createCloudSession({ cwd: wt, prompt, title: `Product manager · ${repoName}`, modelValue: model, effort, streamId: s.id, onLine: (text) => log({ kind: 'log', text }) });
+      const res = await createCloudSession({ cwd: wt, branch: base, prompt, title: `Product manager · ${repoName}`, modelValue: model, effort, streamId: s.id, onLine: (text) => log({ kind: 'log', text }) });
       if (!res.ok) throw new Error(res.error);
       updateStream(s.id, { status: 'Idle', statusDetail: `Cloud review started ${new Date().toLocaleString()}`, cloud: { sessionId: res.sessionId, url: res.url, startedAt: now() } });
       runs()[key] = { ...runs()[key], url: res.url };

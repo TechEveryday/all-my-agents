@@ -1,12 +1,17 @@
 // Claude Code cloud sessions, driven through the `claude` CLI:
-//   claude --cloud "<task>"                  creates a session from the cwd's GitHub remote at its current branch
-//   claude -p --cloud <session-id> (stdin)   queues a follow-up message into that session
+//   claude --cloud "<task>" [--on-branch <b>]   creates a session from the cwd's GitHub remote
+//   claude -p --cloud <session-id> (stdin)      queues a follow-up message into that session
+// Current CLIs only create a session from an interactive terminal, so creation runs in a hidden
+// pseudo-terminal (see runInTerminal), reads the session link from the screen, then closes it;
+// the session keeps running in the cloud. Messages to an existing session need no terminal.
 // Older CLIs call the flag `--remote` (now a deprecated alias of `--cloud`), so the flag is picked
 // from what the installed CLI accepts.
 // The CLI needs a claude.ai login (`claude auth login`). Nothing here waits on or
 // polls a session: completion is detected from the branch with git (see cloudflow.js).
-import { runTracked, killChild, exec } from './proc.js';
+import path from 'node:path';
+import { runTracked, runInTerminal, killChild, exec } from './proc.js';
 import { binFor, parseModel } from './harness.js';
+import { git } from './git.js';
 
 const SESSION_URL = /https:\/\/claude\.ai\/code\/(session_[A-Za-z0-9_-]+|cse_[A-Za-z0-9_-]+)/;
 const SESSION_ID = /\b((?:session|cse)_[A-Za-z0-9]{8,})\b/;
@@ -19,6 +24,19 @@ export function parseSession(text) {
   if (url) return { sessionId: url[1], url: url[0].replace(/[).,]+$/, '') };
   const id = clean.match(SESSION_ID);
   return id ? { sessionId: id[1], url: `https://claude.ai/code/${id[1]}` } : null;
+}
+
+/** Terminal output as plain text: cursor moves become spaces or line breaks, other escapes go. */
+export function screenText(raw) {
+  return String(raw || '')
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '') // OSC (titles, hyperlinks)
+    .replace(/\x1b\[(\d*)C/g, (_, n) => ' '.repeat(Math.min(Number(n || 1), 200)))
+    .replace(/(\S)\x1b\[\d*G/g, '$1 ') // jump to a column after text: a gap
+    .replace(/\x1b\[\d*(?:;\d*)?[Hf]|\x1b\[\d*[ABEF]/g, '\n')
+    .replace(/\x1b\[[0-9;?<>=]*[A-Za-z~]/g, '')
+    .replace(/\x1b[()][A-Za-z0-9]|\x1b[=>78M]/g, '')
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/\r\n?/g, '\n');
 }
 
 const FLAGS = ['--cloud', '--remote'];
@@ -39,59 +57,104 @@ const rejected = (output) => String(output).match(/unknown option ['"]?(--[\w-]+
 
 const UPDATE_HINT = 'Your Claude Code CLI has no cloud sessions (neither --cloud nor its older name --remote). Update it with `claude update` (or reinstall), sign in with `claude auth login`, then try again. Or switch Settings › Run agents in to This machine.';
 
+/** The main checkout a worktree belongs to (the folder holding the shared .git), or null. */
+async function mainCheckout(cwd) {
+  const r = await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  const dir = r.ok ? r.stdout.trim() : '';
+  return dir && path.basename(dir) === '.git' ? path.dirname(dir) : null;
+}
+
+// What the CLI's screen can say instead of a session link. Matched with whitespace removed,
+// because a terminal UI often draws spaces as cursor moves.
+const BLOCKERS = [
+  { re: /trustthisfolder\?/i, why: (dir) => `Claude Code has not been told to trust ${dir}, and asks before it starts there. Open a terminal in that folder, run \`claude\`, choose "Yes, I trust this folder", exit, then Retry.` },
+  { re: /needaclaude\.aisign-in|run\/logintosignin|pleaserun\/login|notloggedin/i, why: () => 'Cloud sessions need a claude.ai sign-in, and the Claude Code CLI on this computer has none. Run `claude auth login` (or `claude`, then /login), then Retry.' },
+  { re: /let'sgetstarted|choosethetextstyle/i, why: () => 'The Claude Code CLI has not been set up on this computer yet. Run `claude` once in a terminal and finish its first-run questions and sign-in, then Retry.' },
+];
+
+const squash = (t) => t.replace(/\s+/g, '');
+
 /**
- * Create a cloud session for the repo checked out at `cwd` (its branch must be
- * pushed). Resolves { ok, sessionId, url, error }.
+ * Create a cloud session for the repo checked out at `cwd`, working on `branch` (which must be on
+ * origin). Resolves { ok, sessionId, url, error }.
  */
-export async function createCloudSession({ cwd, prompt, title, modelValue, effort, streamId, onLine }) {
+export async function createCloudSession({ cwd, branch, prompt, title, modelValue, effort, streamId, onLine }) {
   const bin = binFor('claude');
   const { model } = parseModel(modelValue || 'claude:opus');
-  const attempt = async (flag, withOptions) => {
-    const args = [flag, prompt];
+  // Start from the main checkout and name the branch: a fresh worktree folder would make the CLI
+  // ask whether to trust it, every time. CLIs without --on-branch start from the worktree instead.
+  const home = branch ? await mainCheckout(cwd) : null;
+  const places = home ? [{ dir: home, extra: ['--on-branch', branch] }, { dir: cwd, extra: [] }] : [{ dir: cwd, extra: [] }];
+
+  const attempt = async (flag, place, withOptions) => {
+    const args = [flag, prompt, ...place.extra];
     if (withOptions && title) args.push('--name', title.slice(0, 80));
     if (withOptions && model) args.push('--model', model);
     if (withOptions && effort) args.push('--effort', effort);
-    const lines = [];
+    let raw = '';
     let found = null;
-    let child = null;
-    // The CLI prints the session link and returns; if it ever stays attached, stop it once we have the link.
-    const timer = setTimeout(() => child && killChild(child), 3 * 60 * 1000);
-    const res = await runTracked(bin, args, {
-      cwd,
+    let blocker = null;
+    let handle = null;
+    let settle = null;
+    const logged = new Set();
+    let timedOut = false;
+    const stop = () => handle && killChild(handle);
+    const timer = setTimeout(() => { timedOut = true; stop(); }, 3 * 60 * 1000);
+    const res = await runInTerminal(bin, args, {
+      cwd: place.dir,
       streamId,
-      env: { FORCE_COLOR: '0', NO_COLOR: '1' },
-      onSpawn: (c) => { child = c; },
-      onLine: (line) => {
-        if (!line.trim()) return;
-        lines.push(line);
-        onLine?.(line.replace(ANSI, '').slice(0, 2000));
+      env: { CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }, // not a session nested in another
+      onSpawn: (h) => { handle = h; },
+      onData: (data) => {
+        raw = (raw + data).slice(-200000);
+        const text = screenText(raw);
+        for (const line of screenText(data).split('\n')) {
+          const l = line.replace(/\s+/g, ' ').trim();
+          if (l.length > 3 && /error|session|cloud|trust|sign|login|creat|unknown|branch/i.test(l) && !logged.has(l) && logged.size < 40) {
+            logged.add(l);
+            onLine?.(l.slice(0, 2000));
+          }
+        }
         if (!found) {
-          found = parseSession(line);
-          if (found) setTimeout(() => child && killChild(child), 3000);
+          found = parseSession(raw) || parseSession(text);
+          // The session lives on in the cloud; give the CLI a moment to hand over the task, then close it.
+          if (found) settle = setTimeout(stop, 8000);
+        }
+        if (!found && !blocker) {
+          const flat = squash(text);
+          const hit = BLOCKERS.find((b) => b.re.test(flat));
+          if (hit) { blocker = hit.why(place.dir); stop(); }
         }
       },
     });
     clearTimeout(timer);
-    found ||= parseSession(lines.join('\n'));
-    return { found, res, output: lines.join('\n') };
+    clearTimeout(settle);
+    const output = screenText(raw);
+    return { found, blocker, res, output, timedOut };
   };
 
   let r;
-  for (const flag of await flagOrder(bin)) {
-    r = await attempt(flag, true);
-    let bad = !r.found && rejected(r.output);
-    // An older CLI may not know --name, --model or --effort: retry without them.
-    if (bad && !FLAGS.includes(bad)) {
-      r = await attempt(flag, false);
-      bad = !r.found && rejected(r.output);
+  outer: for (const flag of await flagOrder(bin)) {
+    for (const place of places) {
+      r = await attempt(flag, place, true);
+      let bad = !r.found && !r.blocker && rejected(r.output);
+      // An older CLI may not know --name, --model or --effort: retry without them.
+      if (bad && !FLAGS.includes(bad) && bad !== '--on-branch') {
+        r = await attempt(flag, place, false);
+        bad = !r.found && !r.blocker && rejected(r.output);
+      }
+      if (bad === '--on-branch') continue; // start from the worktree instead
+      if (bad && FLAGS.includes(bad)) continue outer; // this CLI calls the flag something else
+      if (r.found || !bad) flagByBin.set(bin, flag);
+      break outer;
     }
-    if (bad && FLAGS.includes(bad)) continue; // this CLI calls the flag something else
-    if (r.found || !bad) flagByBin.set(bin, flag);
-    break;
   }
   if (r.found) return { ok: true, ...r.found };
+  if (r.blocker) return { ok: false, error: `Could not create a cloud session: ${r.blocker}` };
   if (FLAGS.includes(rejected(r.output))) return { ok: false, error: `Could not create a cloud session: ${UPDATE_HINT}` };
-  const why = r.res.error || r.output.replace(ANSI, '').trim().split('\n').slice(-5).join('\n') || `exit ${r.res.code}`;
+  const lines = r.output.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const errLines = lines.filter((l) => /error/i.test(l));
+  const why = r.res.error || (errLines.length ? errLines.slice(-3) : lines.slice(-5)).join('\n') || (r.timedOut ? 'the CLI showed no session link within 3 minutes' : r.res.killed ? 'stopped' : `exit ${r.res.code}`);
   return { ok: false, error: `Could not create a cloud session: ${why}` };
 }
 
