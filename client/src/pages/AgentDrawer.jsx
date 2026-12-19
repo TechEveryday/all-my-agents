@@ -146,11 +146,10 @@ export default function AgentDrawer({ stream, models, onClose }) {
 function Stamp({ ts, suffix }) {
   const time = entryTime(ts);
   if (!time && !suffix) return null;
-  return (
-    <time dateTime={entryIso(ts)} title={entryDateTime(ts) || undefined}>
-      {[time, suffix].filter(Boolean).join(' · ')}
-    </time>
-  );
+  const label = [time, suffix].filter(Boolean).join(' · ');
+  // <time> must carry a machine-readable date, so fall back to a plain span without one.
+  if (!time) return <span className="entry-stamp">{label}</span>;
+  return <time dateTime={entryIso(ts)} title={entryDateTime(ts)}>{label}</time>;
 }
 
 function Entry({ e }) {

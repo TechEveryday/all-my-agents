@@ -339,8 +339,9 @@ button.chip, a.chip { cursor: pointer; }
 }
 .entry-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 3px; }
 .entry-head .entry-who { margin-bottom: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.entry-head time { flex-shrink: 0; }
-.entry-box .entry-who { color: var(--muted); text-transform: none; }
+.entry-head time, .entry-stamp { flex-shrink: 0; }
+.entry-stamp { font-size: 11px; color: var(--muted); }
+.entry-box .entry-who { color: var(--muted); }
 .entry-box.entry-agent { border-left-color: var(--accent); padding: 9px 12px; }
 .entry-box.entry-agent .entry-who { color: var(--accent-text); }
 .entry-box.entry-tool { border-left-color: var(--accent); }
@@ -351,9 +352,11 @@ button.chip, a.chip { cursor: pointer; }
 .entry-box.entry-error .entry-text { background: none; padding: 0; border-radius: 0; }
 .entry-box.entry-prompt summary { list-style: none; }
 .entry-box.entry-prompt summary::-webkit-details-marker { display: none; }
-.entry-box.entry-prompt summary .entry-who::before { content: '▸ '; }
-.entry-box.entry-prompt[open] summary .entry-who::before { content: '▾ '; }
-.entry-box.entry-prompt pre { background: var(--card-2); }
+.entry-box.entry-prompt:not([open]) > .entry-head { margin-bottom: 0; }
+/* The triangles are decoration: the empty alt text keeps screen readers from announcing them. */
+.entry-box.entry-prompt summary .entry-who::before { content: '▸ '; content: '▸ ' / ''; }
+.entry-box.entry-prompt[open] summary .entry-who::before { content: '▾ '; content: '▾ ' / ''; }
+.entry-box.entry-prompt pre { background: var(--card-2); overflow-wrap: anywhere; }
 .composer { border-top: 1px solid var(--border); padding: 12px 20px 16px; display: flex; flex-direction: column; gap: 8px; }
 .composer-bar { display: flex; gap: 8px; align-items: center; }
 .model-select { width: auto; max-width: 260px; }
