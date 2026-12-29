@@ -100,7 +100,7 @@ export async function assignIssue(repo, number, login) {
 
 const PR_FIELDS = `
   ... on PullRequest {
-    id number title url headRefName baseRefName updatedAt isDraft
+    id number title url headRefName baseRefName updatedAt isDraft headRefOid
     mergeable mergeStateStatus reviewDecision
     author { login }
     repository { nameWithOwner }
@@ -116,6 +116,7 @@ function mapPr(n) {
     repo: n.repository.nameWithOwner,
     branch: n.headRefName,
     base: n.baseRefName,
+    head: n.headRefOid,
     updatedAt: n.updatedAt,
     isDraft: n.isDraft,
     author: n.author?.login,

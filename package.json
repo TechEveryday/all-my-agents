@@ -11,6 +11,7 @@
     "dev": "node --watch-path=server server/index.js --dev",
     "build": "vite build",
     "start": "vite build && node server/index.js",
+    "test": "node --test test/*.test.mjs",
     "screenshots": "node tools/screenshots/capture.mjs"
   },
   "dependencies": {

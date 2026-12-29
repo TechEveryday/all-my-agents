@@ -7,6 +7,8 @@ import { DATA_DIR, ACTIVITY_DIR } from './paths.js';
 import { bus } from './events.js';
 
 const STATE_PATH = path.join(DATA_DIR, 'state.json');
+const BACKUP_PATH = `${STATE_PATH}.bak`;
+const BACKUP_EVERY_MS = 60 * 60 * 1000;
 
 export const DEFAULT_STEPS = [
   { id: 'plan', title: 'Plan', description: 'Create a plan to implement the claimed ticket.', runs: 'skill', model: 'claude:opus', effort: 'high' },
@@ -87,6 +89,7 @@ function defaults() {
     skills: { enabled: {}, custom: [] },
     sources: [],
     otherTodos: [],
+    gates: {}, // repo folder name -> what its PRs must pass before In Code review (see gate.js)
     launchCommands: {}, // repo folder name -> command used by Launch app
     otherSeq: 0,
     tabNames: { all: 'All', other: 'Other' },
@@ -122,20 +125,52 @@ function load() {
       },
     };
   } catch (err) {
-    console.error('[store] could not read state.json, starting fresh:', err.message);
-    return base;
+    // Starting fresh would overwrite every stream and setting on the next save, so stop instead.
+    console.error(`[store] Could not read ${STATE_PATH}: ${err.message}\nNothing was changed. ${fs.existsSync(BACKUP_PATH) ? `The last good copy is ${BACKUP_PATH}: copy it over state.json, then start again.` : 'Fix the file, or move it away to start fresh.'}`);
+    process.exit(1);
   }
 }
 
 export const state = load();
 
+// The file on disk parsed, so it's worth keeping as the last good copy.
+let lastBackup = 0;
+function backup() {
+  if (!fs.existsSync(STATE_PATH) || Date.now() - lastBackup < BACKUP_EVERY_MS) return;
+  fs.copyFileSync(STATE_PATH, `${BACKUP_PATH}.tmp`);
+  fs.renameSync(`${BACKUP_PATH}.tmp`, BACKUP_PATH);
+  lastBackup = Date.now();
+}
+
+/** Write state.json now. The old file stays whole until the new one is complete on disk. */
+export function flush() {
+  clearTimeout(timer);
+  timer = null;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  backup();
+  const tmp = `${STATE_PATH}.tmp`;
+  const fd = fs.openSync(tmp, 'w');
+  try {
+    fs.writeFileSync(fd, JSON.stringify(state, null, 2));
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, STATE_PATH);
+}
+
 let timer = null;
-export function save() {
+export function save(delay = 150) {
   clearTimeout(timer);
   timer = setTimeout(() => {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2));
-  }, 150);
+    try {
+      flush();
+    } catch (err) {
+      // Disk full, or a virus scanner holding the file on Windows: keep running and try again.
+      console.error('[store] could not save state.json, retrying:', err.message);
+      save(5000);
+    }
+  }, delay);
 }
 
 // ---- streams -------------------------------------------------------------

@@ -196,9 +196,24 @@ automatically.
   chosen model and effort, or a script. Scripts get `AMA_TICKET_KEY`, `AMA_BRANCH`, `AMA_BASE`, `AMA_WORKTREE`,
   `AMA_REPO_PATH`, `AMA_GH_REPO`, `AMA_PR_NUMBER`, `AMA_PR_URL` and more. The **Commit** setting tells every
   committing step which skill or script to use.
-- Once Watch PR is green, the stream moves to **In Code review** and waits on people. When the PR merges or the
+- Once Watch PR is green, the **gate** checks the PR's exact commit from outside the agent (see below). Then the
+  stream moves to **In Code review** and waits on people. When the PR merges or the
   ticket is marked done (in Jira/GitHub or from the menu), the worktree is deleted. A worktree with uncommitted or
   unpushed work is kept and flagged instead. The branch always stays.
+
+### The gate
+An agent saying it's done isn't proof. Before a stream reaches In Code review, the dashboard checks the commit itself:
+- **CI must have run.** If no check ran and succeeded within 2 minutes (`WATCH_CHECKS_GRACE`), the stream is held as
+  **Needs attention**, unless a gate command passes on it. For a repo with no CI, set a gate command.
+- **Gate command** (optional, per repo, in **Settings › Gate**): runs your tests in a throwaway checkout of that
+  commit. A failure goes back to the agent like a failing check. Set a **Docker image** to run it in a container that
+  only sees the checkout. Without one it runs agent-written code on your machine with your user's access; environment
+  variables that look like credentials are removed, but files in your home folder stay readable.
+- **Protected files**: if the branch edits, renames or deletes existing tests or CI workflows, the stream and its row in
+  Pull Requests show a flag that lists them. This never blocks, because many honest changes touch tests.
+- **⋯ › Accept as it is** lets you pass a held commit anyway.
+- The result belongs to one commit. New commits on a PR in review cancel it, including your acceptance, and Watch PR
+  runs again (which can send failures back to the agent).
 
 ### Cloud sessions (default runtime)
 - The stream's branch is pushed, and `claude --cloud "<brief>" --on-branch <branch>` starts one cloud session from
@@ -295,4 +310,8 @@ Everything that polls or fetches from Jira and GitHub is a script or server code
   **Fix it**, which runs Resolve PR Feedback on that PR's branch.
 - The header's **✕** kills every agent and script running on this machine, and **↻** refetches everything.
 
-State lives in `data/` (git-ignored): `state.json` plus one `activity/<stream>.jsonl` log per stream.
+State lives in `data/` (git-ignored; move it with `AMA_DATA_DIR`): `state.json` plus one `activity/<stream>.jsonl` log
+per stream. `state.json` is replaced in one step, so a crash can't leave half a file, and `state.json.bak` is a copy at
+most about an hour behind the last save. If `state.json` can't be read, the server stops and tells you how to restore it.
+
+Run the tests with `npm test`.

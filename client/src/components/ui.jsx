@@ -103,6 +103,24 @@ export function StatusBadge({ status, detail }) {
   );
 }
 
+/** What the gate found that a reviewer should know, or nothing. */
+export function GateFlags({ gate }) {
+  if (!gate) return null;
+  const files = gate.protectedFiles || [];
+  return (
+    <>
+      {gate.noCi && <span className="gate-flag" title="No check ran and succeeded on this PR">No CI</span>}
+      {gate.command === 'failed' && <span className="gate-flag" title={gate.reason || 'The gate command failed on this commit'}>Gate failed</span>}
+      {files.length > 0 && (
+        <span className="gate-flag" title={`Existing tests or CI files this branch changed:\n${files.join('\n')}`}>
+          {files.length} protected file{files.length === 1 ? '' : 's'} changed
+        </span>
+      )}
+      {gate.accepted && <span className="gate-flag" title="You accepted this exact commit">Accepted by you</span>}
+    </>
+  );
+}
+
 export function Empty({ children }) {
   return <div className="empty">{children}</div>;
 }

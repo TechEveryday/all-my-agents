@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { state, getStream, updateStream, appendActivity, DEFAULT_STEPS, PREFETCH } from './store.js';
+import { runGate, gateIsStale, addGateFeedback } from './gate.js';
 import { runAgent, parseModel } from './harness.js';
 import { exec, runTracked, killStream, isStreamBusy, shellFor, shellPath } from './proc.js';
 import { APP_ROOT, expandHome } from './paths.js';
@@ -166,6 +167,7 @@ async function executeStep(s, step) {
       // The ticket's summary is still in the prompt; planning can go on without the details.
       log(s.id, { kind: 'error', step: step.title, text: 'Could not fetch the ticket details; planning from the summary only.' });
     }
+    if (step.id === 'pr-feedback') addGateFeedback(getStream(s.id), path.join(s.worktreePath, WORK_DIR, 'PR_FEEDBACK.md'));
   }
 
   const builder = DEFAULT_PROMPTS[step.id] || (() => step.description);
@@ -188,6 +190,59 @@ export function notify(s, text) {
   bus.emit('notice', { streamId: s.id, title: `${s.ticket.key} needs attention`, text });
 }
 
+/** watch-pr.sh's exit code for "mergeable, but no check ran". */
+export const NO_CHECKS = 3;
+
+/** The gate, once Watch PR has nothing left to wait for. A PR merged meanwhile has nothing left to gate. */
+export async function gateAfterWatch(streamId, result) {
+  if (/PR is merged\./.test(result.text || '')) return 'review'; // pollStreams() finishes it
+  return runGate(streamId, { noCi: result.code === NO_CHECKS });
+}
+
+/** One line on what backs a PR that reached In Code review. */
+export function reviewDetail(s) {
+  const g = s.gate || {};
+  const proof = g.accepted ? 'Accepted by you' : g.command === 'passed' ? (g.noCi ? 'No CI, gate command passed' : 'Checks and gate command green') : 'Checks green';
+  return `${g.watched === false && !g.accepted ? (g.command === 'passed' ? 'Gate command passed, CI not watched' : 'CI not watched') : proof}, waiting on review/merge`;
+}
+
+/** Leave a stream where the gate stopped it. */
+export function stopAtGate(streamId, verdict) {
+  const s = getStream(streamId);
+  if (verdict === 'killed' || s.stopRequested) {
+    updateStream(streamId, { status: 'Stopped', statusDetail: 'Stopped during the gate' });
+    return;
+  }
+  const reason = s.gate.reason;
+  updateStream(streamId, { status: 'Needs attention', statusDetail: reason.slice(0, 120), gate: { ...s.gate, needsYou: true } });
+  notify(s, reason);
+}
+
+/** The feedback attempts are used up. When it's the gate command that keeps failing, you can still accept the commit. */
+export function stillFailing(streamId) {
+  const s = getStream(streamId);
+  if (s.gate?.command === 'failed') return stopAtGate(streamId, 'feedback');
+  updateStream(streamId, { status: 'Needs attention', statusDetail: 'PR checks/feedback still failing' });
+  notify(s, 'PR checks or feedback are still failing.');
+}
+
+/** Before watching again: an old verdict says nothing about what comes next, unless you accepted that commit. */
+export function forgetGate(streamId) {
+  const g = getStream(streamId)?.gate;
+  if (g && !g.accepted) updateStream(streamId, { gate: null });
+}
+
+/** The PR in review got new commits, so what was checked is no longer what would be merged: check again. */
+export function recheck(streamId) {
+  const s = getStream(streamId);
+  const watch = stepIdx('watch-pr');
+  log(streamId, { kind: 'step', text: '↻ New commits on the PR: checking it again' });
+  updateStream(streamId, s.runtime === 'cloud'
+    ? { cloud: { ...s.cloud, phase: 'watch' }, feedbackLoops: 0 }
+    : { stepIndex: state.workflow.steps[watch].skip ? state.workflow.steps.length : watch, feedbackLoops: 0 });
+  return runWorkflow(streamId);
+}
+
 /** Drive a stream forward from its current step until it waits, fails or is stopped. */
 export async function runWorkflow(streamId) {
   const first = getStream(streamId);
@@ -204,7 +259,12 @@ export async function runWorkflow(streamId) {
 
       if (s.stepIndex >= steps.length) {
         if (s.pr) {
-          updateStream(streamId, { status: 'In Code review', stage: 'Watch PR', statusDetail: '' });
+          const verdict = await runGate(streamId, { watched: false });
+          if (verdict !== 'review') {
+            stopAtGate(streamId, verdict);
+            break;
+          }
+          updateStream(streamId, { status: 'In Code review', stage: 'Watch PR', statusDetail: reviewDetail(getStream(streamId)) });
           log(streamId, { kind: 'step', text: 'Workflow complete → In Code review' });
         } else {
           log(streamId, { kind: 'step', text: 'Workflow complete → Done' });
@@ -234,6 +294,7 @@ export async function runWorkflow(streamId) {
       updateStream(streamId, { stage: step.title, status: 'Running', statusDetail: '' });
       log(streamId, { kind: 'step', step: step.title, text: `▶ ${step.title}` });
 
+      if (step.id === 'watch-pr') forgetGate(streamId);
       let result;
       try {
         result = await executeStep(getStream(streamId), step);
@@ -259,10 +320,17 @@ export async function runWorkflow(streamId) {
       }
 
       if (step.id === 'watch-pr') {
-        if (result.ok) {
-          updateStream(streamId, { status: 'In Code review', statusDetail: 'Checks green, waiting on review/merge', feedbackLoops: 0 });
-          log(streamId, { kind: 'step', step: step.title, text: '✓ PR is green and mergeable → In Code review' });
-          break;
+        if (result.ok || result.code === NO_CHECKS) {
+          const verdict = await gateAfterWatch(streamId, result);
+          if (verdict === 'review') {
+            updateStream(streamId, { status: 'In Code review', statusDetail: reviewDetail(getStream(streamId)), feedbackLoops: 0 });
+            log(streamId, { kind: 'step', step: step.title, text: '✓ PR passed its checks and is mergeable → In Code review' });
+            break;
+          }
+          if (verdict !== 'feedback') {
+            stopAtGate(streamId, verdict);
+            break;
+          }
         }
         const fb = steps[stepIdx('pr-feedback')];
         const loops = now.feedbackLoops || 0;
@@ -271,8 +339,7 @@ export async function runWorkflow(streamId) {
           log(streamId, { kind: 'step', step: step.title, text: `PR not ready → Resolve PR Feedback (attempt ${loops + 1})` });
           continue;
         }
-        updateStream(streamId, { status: 'Needs attention', statusDetail: 'PR checks/feedback still failing' });
-        notify(now, 'PR checks or feedback are still failing.');
+        stillFailing(streamId);
         break;
       }
 
@@ -287,8 +354,7 @@ export async function runWorkflow(streamId) {
       if (step.id === 'pr-feedback') {
         updateStream(streamId, { stepIndex: stepIdx('watch-pr'), forceFeedback: false });
         if (steps[stepIdx('watch-pr')].skip) {
-          updateStream(streamId, { status: 'In Code review', statusDetail: 'Feedback addressed', stepIndex: steps.length });
-          break;
+          updateStream(streamId, { stepIndex: steps.length }); // nothing left but the gate
         }
         continue;
       }
@@ -478,6 +544,7 @@ export async function pollStreams() {
           await finishStream(s.id, 'Closed', 'PR closed without merging');
           continue;
         }
+        if (s.status === 'In Code review' && !isActive(s.id) && gateIsStale(s, pr.head)) recheck(s.id);
       }
       if (await ticketDone(s)) await finishStream(s.id, 'Done', `✓ ${s.ticket.key} was marked done`);
     } catch { /* offline or no auth; try again later */ }

@@ -423,6 +423,7 @@ button.chip, a.chip { cursor: pointer; }
 .lane-dot.lane-bugs { background: var(--red); }
 .lane-dot.lane-performance { background: var(--amber); }
 .lane-dot.lane-features { background: var(--blue); }
+.gate-flag { display: inline-block; margin: 3px 6px 0 0; font-size: 11px; padding: 1px 7px; border-radius: 999px; white-space: nowrap; font-weight: 550; background: var(--amber-soft); color: var(--amber); }
 .lane-chip.lane-bugs { background: var(--red-soft); color: var(--red); }
 .lane-chip.lane-performance { background: var(--amber-soft); color: var(--amber); }
 .lane-chip.lane-features { background: var(--blue-soft); color: var(--blue); }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, timeAgo, useApi } from '../api.js';
 import { toast } from '../App.jsx';
-import { Empty, Spinner, Tabs } from '../components/ui.jsx';
+import { Empty, GateFlags, Spinner, Tabs } from '../components/ui.jsx';
 import { BranchIcon, CheckIcon } from '../components/Icons.jsx';
 import { CopyButton } from '../components/PathTools.jsx';
 
@@ -90,6 +90,7 @@ export default function PullRequests({ tick }) {
                   <td>
                     <div className="pr-title">{pr.title}</div>
                     <div className="branch"><BranchIcon /> {pr.branch} <CopyButton text={pr.branch} what="branch name" /> <span className="muted">· {r.label}</span></div>
+                    <GateFlags gate={pr.gate} />
                   </td>
                   <td className="col-updated muted">{timeAgo(pr.updatedAt)}</td>
                   <td className="col-pr-actions">

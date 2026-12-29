@@ -96,7 +96,7 @@ export default function Workflow({ tick }) {
           <li><strong>Script</strong> — a command run in the worktree with <code>AMA_TICKET_KEY</code>, <code>AMA_BRANCH</code>, <code>AMA_BASE</code>, <code>AMA_WORKTREE</code>, <code>AMA_PR_URL</code> and friends set. Exit code 0 means success.</li>
           <li><strong>Cloud sessions</strong> — with that runtime, Plan through Validation run inside one cloud session whose agent is the chief of staff; Create PR, Watch PR and feedback collection run here as scripts.</li>
           <li><strong>Agents never poll.</strong> Watch PR is always a script, and the data an agent needs from Jira or GitHub is collected by a script first: <code>scripts/fetch-ticket.mjs</code> writes <code>.all-my-agents/TICKET.md</code> before Plan, and <code>scripts/fetch-pr-feedback.sh</code> writes <code>.all-my-agents/PR_FEEDBACK.md</code> before Resolve PR Feedback.</li>
-          <li><strong>Watch PR</strong> exits non-zero when checks fail or changes are requested; the stream then runs <strong>Resolve PR Feedback</strong> and watches again (up to the limit in Settings). When it is green the stream moves to <strong>In Code review</strong>.</li>
+          <li><strong>Watch PR</strong> exits non-zero when checks fail or changes are requested; the stream then runs <strong>Resolve PR Feedback</strong> and watches again (up to the limit in Settings). When it is green, the <strong>Gate</strong> (Settings) checks that exact commit outside the agent, and the stream moves to <strong>In Code review</strong>. If no CI ran and no gate command passed, it waits for you instead.</li>
         </ul>
       </section>
     </div>

@@ -87,7 +87,7 @@ Both are small, self-reported cases. Treat them as good checklists, not proof.
 - One coordinator per stream, and reviewers in fresh sessions with the local runtime.
 - Bounded retries (`maxFeedbackLoops`, Damian's limits), and full activity logs per stream.
 
-**Gaps that block running several factories**
+**Gaps that block running several factories** (as found; Phase 1 closes the first, second and fourth)
 
 | Gap | Where | Why it matters |
 |---|---|---|
@@ -129,12 +129,13 @@ starting guesses, not values from the research.
 
 ## Build plan, in order
 
-**Phase 1: make "done" trustworthy.** Useful even with one factory.
+**Phase 1: make "done" trustworthy.** *Built (see "The gate" in the README).* One change from the first draft: edited
+test files are flagged for the reviewer, not blocked, because many honest changes touch tests.
 - Watch PR stops treating "no checks" as green: it waits for checks to appear, then flags "No CI" for attention.
 - State is written to a temp file and renamed, with a backup. An unreadable file stops the server.
 - A gate script runs your test command on the exact commit, outside the agent's session, and flags protected files
-  the branch changed. A new commit cancels the result. It runs agent-written code on your machine, so it needs a
-  container or a CI job.
+  the branch changed. A new commit cancels the result. The command is optional and can run in a Docker container,
+  because it runs agent-written code.
 - *Done when:* a PR with no CI, a failing gate, or an edited test cannot reach In Code review unflagged.
 
 **Phase 2: factories.**

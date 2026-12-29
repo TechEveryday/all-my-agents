@@ -116,6 +116,14 @@ export default function StreamMenu({ stream: s, steps, onOpenActivity }) {
               {s.status === 'Needs attention' ? 'Retry' : 'Resume'} {currentStep?.title || s.stage}
             </MenuItem>
           )}
+          {s.status === 'Needs attention' && s.gate?.needsYou && s.gate.sha && (
+            <MenuItem
+              icon={<CheckIcon />}
+              onClick={run(() => post('/accept'), `Accept ${s.gate.sha.slice(0, 7)} as it is?\n\n${s.gate.reason}\n\nThe stream moves to In Code review. New commits cancel this.`)}
+            >
+              Accept as it is
+            </MenuItem>
+          )}
           {canResume && currentStep && (
             <MenuItem icon={<SkipIcon />} onClick={run(() => post('/resume', { skip: true }))}>Skip {currentStep.title} and continue</MenuItem>
           )}
