@@ -4,7 +4,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { APP_ROOT, SCRIPTS_DIR } from './paths.js';
-import { state, save, getStream, updateStream, readActivity, appendActivity, normalizeStep, PREFETCH } from './store.js';
+import { state, save, flush, getStream, updateStream, readActivity, appendActivity, normalizeStep, PREFETCH } from './store.js';
 import { sseHandler, bus } from './events.js';
 import { publicEnv, writeEnv, env, ENV_FIELDS } from './env.js';
 import { appCommit, listRepos, githubSlug, parseGithubRepo } from './git.js';
@@ -14,9 +14,10 @@ import { HARNESSES, detect, availableModels, harnessSummary } from './harness.js
 import { discoverSkills } from './skills.js';
 import * as jira from './jira.js';
 import * as github from './github.js';
-import { runWorkflow, stopStream, promptStream, isActive, pollStreams, finishStream, cleanupWorktree, FINISHED, advanceTo, setStepSkipped } from './workflow.js';
+import { runWorkflow, stopStream, promptStream, isActive, pollStreams, finishStream, cleanupWorktree, FINISHED, advanceTo, setStepSkipped, reviewDetail } from './workflow.js';
 import { suggestedCommand, launchApp, stopApp, stopAllApps, resetApps } from './launch.js';
 import { listTodos, addOther, removeOther, claim, fixPullRequest, autoPickup, resumeAfterRestart } from './todos.js';
+import { gateConfig, updateGate, acceptGate, DEFAULT_PROTECTED } from './gate.js';
 import { pollCloud } from './cloudflow.js';
 import { tick as autopilotTick, autopilotStatus, updateAutopilot, runProductManager } from './autopilot.js';
 import * as ideas from './ideas.js';
@@ -146,6 +147,13 @@ app.post('/api/streams/:id/advance', route(async (req) => {
   await advanceTo(req.params.id, req.body.stepId);
   return { ok: true };
 }));
+app.post('/api/streams/:id/accept', route(async (req) => {
+  if (isActive(req.params.id)) throw Object.assign(new Error('This stream is still running'), { status: 409 });
+  await acceptGate(req.params.id);
+  const s = getStream(req.params.id);
+  updateStream(s.id, { status: 'In Code review', stage: 'Watch PR', statusDetail: reviewDetail(s), feedbackLoops: 0, ...(s.runtime === 'cloud' ? { cloud: { ...s.cloud, phase: 'review' } } : {}) });
+  return { ok: true };
+}));
 app.post('/api/streams/:id/skip', route(async (req) => {
   await setStepSkipped(req.params.id, req.body.stepId, req.body.skip !== false);
   return { ok: true };
@@ -196,6 +204,11 @@ app.put('/api/settings', route((req) => {
   save();
   return state.settings;
 }));
+app.get('/api/gates', route(() => ({
+  defaultProtected: DEFAULT_PROTECTED,
+  gates: Object.fromEntries(listRepos(state.settings.reposRoot).map((r) => [r.name, gateConfig(r.name)])),
+})));
+app.put('/api/gates/:repo', route((req) => updateGate(req.params.repo, req.body)));
 app.get('/api/repos', route(() => ({ repos: listRepos(state.settings.reposRoot) })));
 app.post('/api/system/choose-folder', route(async (req) => {
   const r = await chooseFolder({ prompt: req.body?.prompt, start: req.body?.start });
@@ -311,7 +324,15 @@ app.post('/api/ideas/:id/closeout', route((req) => bg(delivery.closeOut(req.para
 app.post('/api/ideas/:id/stop', route((req) => ({ killed: ideas.stopIdea(req.params.id) })));
 
 // ---- pull requests ----------------------------------------------------------
-app.get('/api/prs', route(() => github.listPullRequests()));
+app.get('/api/prs', route(async () => {
+  const prs = await github.listPullRequests();
+  // What the gate found, as long as it judged the commit the PR is on now.
+  const withGate = (pr) => {
+    const g = state.streams.find((s) => s.pr?.url === pr.url)?.gate;
+    return g && g.sha === pr.head ? { ...pr, gate: { noCi: g.noCi, command: g.command, protectedFiles: g.protectedFiles, reason: g.reason, accepted: g.accepted } } : pr;
+  };
+  return { mine: prs.mine.map(withGate), reviewRequested: prs.reviewRequested.map(withGate) };
+}));
 app.post('/api/prs/approve', route((req) => github.approvePullRequest(req.body.repo, req.body.number).then(() => ({ ok: true }))));
 app.post('/api/prs/merge', route((req) => github.mergePullRequest(req.body.repo, req.body.number, state.settings.mergeMethod).then(() => ({ ok: true }))));
 app.post('/api/prs/fix', route(async (req) => ({ stream: await fixPullRequest(req.body) })));
@@ -341,7 +362,7 @@ if (DEV) {
 resumeAfterRestart();
 ideas.resetAfterRestart();
 resetApps();
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopAllApps(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopAllApps(); flush(); process.exit(0); });
 if (!state.harnesses.claude.detectedPath) {
   Promise.all(Object.keys(HARNESSES).map(detect)).then((results) => {
     for (const r of results) Object.assign(state.harnesses[r.id], { version: r.version, installed: r.installed, detectedPath: r.path, path: state.harnesses[r.id].path || r.path });

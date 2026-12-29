@@ -351,6 +351,11 @@ export function fixture(pathname) {
     '/api/sources': { sources: [{ id: 'jira', type: 'jira', label: 'Jira', project: 'PAY' }, { id: 'gh-web', type: 'github', label: 'GH - web-app', repo: 'acme/web-app' }], tabNames: { all: 'All', other: 'Other' }, jiraConfigured: true },
     '/api/todos': { items: todos, errors: [] },
     '/api/repos': { repos: ['payments-api', 'web-app', 'mobile-app', 'infra'].map((name) => ({ name, path: `/Users/you/repos/${name}` })) },
+    '/api/gates': {
+      gates: Object.fromEntries(['payments-api', 'web-app', 'mobile-app', 'infra'].map((name) => [name, {
+        command: name === 'payments-api' ? 'npm ci && npm test' : '', image: name === 'payments-api' ? 'node:22' : '', timeoutMinutes: 30, protectedPaths: ['**/test/**', '**/*.test.*', '.github/workflows/**'],
+      }])),
+    },
     '/api/prs': prs,
     '/api/scripts': { scripts: ['scripts/create-pr.sh', 'scripts/fetch-pr-feedback.sh', 'scripts/fetch-ticket.mjs', 'scripts/watch-pr.sh'] },
     '/api/skills': { skills },

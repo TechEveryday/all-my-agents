@@ -9,6 +9,7 @@ export default function Settings({ tick, onSaved }) {
   return (
     <div className="stack">
       <Workplace tick={tick} onSaved={onSaved} />
+      <Gates tick={tick} />
       <section className="section-label">Plugins</section>
       <EnvSection tick={tick} />
       <Harnesses tick={tick} onSaved={onSaved} />
@@ -126,6 +127,69 @@ function Workplace({ tick, onSaved }) {
           </Field>
         </div>
       </div>
+    </section>
+  );
+}
+
+/** What each repo's pull requests must pass before In Code review. */
+function Gates({ tick }) {
+  const gates = useApi('/gates', [tick]);
+  const names = Object.keys(gates.data?.gates || {});
+  const [repo, setRepo] = useState('');
+  const [g, setG] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const current = names.includes(repo) ? repo : names[0];
+  useEffect(() => {
+    const saved = gates.data?.gates[current];
+    setG(saved ? { ...saved, protectedText: saved.protectedPaths.join('\n') } : null);
+  }, [gates.data, current]);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api(`/gates/${encodeURIComponent(current)}`, {
+        method: 'PUT',
+        body: { command: g.command, image: g.image, timeoutMinutes: g.timeoutMinutes, protectedPaths: g.protectedText.split('\n') },
+      });
+      toast(`Gate saved for ${current}`, 'success');
+      gates.reload();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div className="card-title"><h2>Gate</h2>{gates.loading && <Spinner />}</div>
+        {g && <button className="btn primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>}
+      </div>
+      <p className="muted small">Checks a pull request outside the agent before it reaches In Code review. A PR where no CI ran is held for you unless a gate command passes on it.</p>
+      {gates.error && <div className="alert">{gates.error}</div>}
+      {gates.data && !names.length && <p className="muted small">No repos found in your repos folder.</p>}
+      {g && (
+        <div className="grid-2">
+          <Field label="Repository">
+            <select value={current} onChange={(e) => setRepo(e.target.value)}>
+              {names.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </Field>
+          <Field label="Command timeout (minutes)">
+            <input type="number" min={1} max={240} value={g.timeoutMinutes} onChange={(e) => setG({ ...g, timeoutMinutes: e.target.value })} />
+          </Field>
+          <Field label="Gate command" hint="Optional. Runs in a fresh checkout of the PR's exact commit, so include the install, e.g. npm ci && npm test">
+            <input className="mono" value={g.command} placeholder="npm ci && npm test" onChange={(e) => setG({ ...g, command: e.target.value })} />
+          </Field>
+          <Field label="Docker image" hint="Recommended. Without one, the command runs agent-written code directly on this machine, with your user's access.">
+            <input className="mono" value={g.image} placeholder="node:22" onChange={(e) => setG({ ...g, image: e.target.value })} />
+          </Field>
+          <Field label="Protected files" hint="One pattern per line. Reviewers see a flag when a branch edits, renames or deletes a file that matches. New files aren't flagged.">
+            <textarea className="mono" rows={5} value={g.protectedText} onChange={(e) => setG({ ...g, protectedText: e.target.value })} />
+          </Field>
+        </div>
+      )}
     </section>
   );
 }

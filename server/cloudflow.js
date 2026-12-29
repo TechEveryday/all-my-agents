@@ -10,7 +10,8 @@ import path from 'node:path';
 import { state, getStream, updateStream, appendActivity, LANES, DEFAULT_STEPS, PREFETCH } from './store.js';
 import { git } from './git.js';
 import { createCloudSession, messageCloudSession } from './cloud.js';
-import { runScript, detectPr, notify, commitInstruction, finishStream, WORK_DIR, DEFAULT_PROMPTS } from './workflow.js';
+import { runGate, addGateFeedback } from './gate.js';
+import { runScript, detectPr, notify, commitInstruction, finishStream, WORK_DIR, DEFAULT_PROMPTS, NO_CHECKS, gateAfterWatch, reviewDetail, stopAtGate, stillFailing, forgetGate } from './workflow.js';
 
 const active = new Set();
 export const isCloudActive = (id) => active.has(id);
@@ -167,24 +168,36 @@ export async function runCloud(streamId) {
 
       if (phase === 'watch') {
         if (step('watch-pr')?.skip) {
+          const verdict = await runGate(streamId, { watched: false });
+          if (verdict !== 'review') {
+            stopAtGate(streamId, verdict);
+            break;
+          }
           go(streamId, 'review');
-          updateStream(streamId, { status: 'In Code review', stage: 'Watch PR', statusDetail: 'Waiting on review/merge' });
+          updateStream(streamId, { status: 'In Code review', stage: 'Watch PR', statusDetail: reviewDetail(getStream(streamId)) });
           break;
         }
         updateStream(streamId, { stage: 'Watch PR', status: 'Running', statusDetail: '' });
         log(streamId, { kind: 'step', step: 'Watch PR', text: '▶ Watch PR' });
+        forgetGate(streamId);
         const r = await runScript(s, scriptFor('watch-pr'), 'Watch PR');
         if (r.killed || getStream(streamId).stopRequested) break;
-        if (r.ok) {
-          go(streamId, 'review');
-          updateStream(streamId, { status: 'In Code review', statusDetail: 'Checks green, waiting on review/merge', feedbackLoops: 0 });
-          log(streamId, { kind: 'step', step: 'Watch PR', text: '✓ PR is green and mergeable → In Code review' });
-          break;
+        if (r.ok || r.code === NO_CHECKS) {
+          const verdict = await gateAfterWatch(streamId, r);
+          if (verdict === 'review') {
+            go(streamId, 'review');
+            updateStream(streamId, { status: 'In Code review', statusDetail: reviewDetail(getStream(streamId)), feedbackLoops: 0 });
+            log(streamId, { kind: 'step', step: 'Watch PR', text: '✓ PR passed its checks and is mergeable → In Code review' });
+            break;
+          }
+          if (verdict !== 'feedback') {
+            stopAtGate(streamId, verdict);
+            break;
+          }
         }
         const loops = s.feedbackLoops || 0;
         if (step('pr-feedback')?.skip || loops >= (state.settings.maxFeedbackLoops || 3)) {
-          updateStream(streamId, { status: 'Needs attention', statusDetail: 'PR checks/feedback still failing' });
-          notify(s, 'PR checks or feedback are still failing.');
+          stillFailing(streamId);
           break;
         }
         updateStream(streamId, { feedbackLoops: loops + 1 });
@@ -198,7 +211,9 @@ export async function runCloud(streamId) {
         const r = await runScript(s, PREFETCH['pr-feedback'], 'Resolve PR Feedback');
         if (r.killed) break;
         if (!r.ok) throw new Error('Could not collect the PR feedback');
-        const feedback = fs.readFileSync(path.join(s.worktreePath, WORK_DIR, 'PR_FEEDBACK.md'), 'utf8').slice(0, 40000);
+        const file = path.join(s.worktreePath, WORK_DIR, 'PR_FEEDBACK.md');
+        addGateFeedback(s, file);
+        const feedback = fs.readFileSync(file, 'utf8').slice(0, 40000);
         const head = await remoteHead(s);
         const message = [
           `Pull request ${s.pr?.url} needs attention. A script collected all of its feedback below (failing checks with log excerpts, conflicts, unresolved review threads, reviews and comments).`,

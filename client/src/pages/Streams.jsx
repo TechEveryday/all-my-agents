@@ -1,5 +1,5 @@
 import { api, timeAgo } from '../api.js';
-import { Empty, Spinner, StatusBadge } from '../components/ui.jsx';
+import { Empty, GateFlags, Spinner, StatusBadge } from '../components/ui.jsx';
 import { BranchIcon, FolderIcon, RocketIcon } from '../components/Icons.jsx';
 import StreamMenu from './StreamMenu.jsx';
 import { CopyButton, WorktreeTools, formatCost } from '../components/PathTools.jsx';
@@ -50,6 +50,7 @@ export default function Streams({ streams, steps = [], loading, error, onOpen, o
         <td>
           <StatusBadge status={s.status} detail={s.statusDetail} />
           <div className="muted small">{s.statusDetail || timeAgo(s.updatedAt)}</div>
+          <GateFlags gate={s.gate} />
           {s.app?.running && (
             <a
               className="app-chip"
